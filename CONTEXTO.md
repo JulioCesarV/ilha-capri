@@ -201,6 +201,8 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 - "Total de usos" contava a reserva de hoje (e contava por conta, não por unidade)
 - Cancelar reserva podia dar erro 500 se o banco falhasse
 - Morador sem unidade recebia "Selecione uma unidade válida" sem ter o campo
+- Erro ao reservar ou editar apagava o que a pessoa tinha escolhido
+- iPhones antigos deixavam escolher data passada (agora o próprio formulário avisa)
 
 ---
 
