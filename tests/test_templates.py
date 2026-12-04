@@ -200,7 +200,7 @@ def test_minhas_reservas_aparecem_primeiro():
 
 
 def test_reserva_feita_pelo_sindico():
-    html = renderizar("index.html", minhas=[_r(1, "101", "a1")], outras=[], user=M101)
+    html = renderizar("index.html", minhas=[{**_r(1, "101", "a1"), "feita_pelo_sindico": True}], outras=[], user=M101)
     assert "Feita pelo síndico. Para mudar, fale com ele." in html
     assert ">Cancelar<" not in html
 
@@ -255,3 +255,9 @@ def test_resumo_vazio():
 def test_admin_ve_botao_resumo():
     html = renderizar("index.html", minhas=[], outras=[], user=ADMIN407)
     assert 'href="/admin/resumo"' in html and "Resumo do mês" in html
+
+
+def test_reserva_feita_por_outra_conta_da_unidade():
+    html = renderizar("index.html", minhas=[_r(1, "101", "esposa")], outras=[], user=M101)
+    assert "Feita por outra pessoa da sua unidade. Para mudar, fale com ela." in html
+    assert "síndico" not in html and ">Cancelar<" not in html

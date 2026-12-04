@@ -207,3 +207,38 @@ def test_resumo_com_banco_falhando_nao_quebra(monkeypatch):
     monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", admin)])
     resp = index.app.test_client().get("/admin/resumo")
     assert resp.status_code == 200 and "Não foi possível carregar" in resp.get_data(as_text=True)
+
+
+def test_pagina_inicial_marca_reservas_do_sindico(monkeypatch):
+    reservas = [
+        {"id": 1, "user_id": "a1", "unit_number": "101", "reservation_date": "2099-12-12", "start_time": "18:00:00", "end_time": "22:00:00"},
+        {"id": 2, "user_id": "esposa", "unit_number": "101", "reservation_date": "2099-12-19", "start_time": "18:00:00", "end_time": "22:00:00"},
+    ]
+
+    class Db:
+        def table(self, nome):
+            return Consulta([{"id": "a1"}] if nome == "profiles" else reservas)
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    html = index.app.test_client().get("/").get_data(as_text=True)
+    assert html.count("Feita pelo síndico") == 1
+    assert html.count("Feita por outra pessoa da sua unidade") == 1
+
+
+def test_pagina_inicial_sem_acesso_aos_admins_usa_texto_neutro(monkeypatch):
+    reservas = [{"id": 1, "user_id": "a1", "unit_number": "101", "reservation_date": "2099-12-12",
+                 "start_time": "18:00:00", "end_time": "22:00:00"}]
+
+    class Db:
+        def table(self, nome):
+            if nome == "profiles":
+                raise RuntimeError("RLS")
+            return Consulta(reservas)
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    resp = index.app.test_client().get("/")
+    assert resp.status_code == 200 and "Feita por outra pessoa da sua unidade" in resp.get_data(as_text=True)

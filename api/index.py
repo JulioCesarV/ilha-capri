@@ -305,6 +305,22 @@ def validar_sabado_15_dias(unit_number, data_escolhida_str, reserva_id_atual=Non
     data_conflito = sabado_em_conflito(data_nova, res.data, reserva_id_atual)
     return data_conflito is None, data_conflito
 
+def marcar_reservas_do_sindico(minhas, user):
+    """Marca `feita_pelo_sindico` nas reservas da unidade criadas por um admin,
+    para a nota do cartão dizer quem reservou. Se a lista de admins não puder
+    ser lida (ex.: RLS), nada é marcado e o cartão usa o texto neutro."""
+    de_outros = [r for r in minhas if str(r.get('user_id')) != str(user.get('id'))]
+    if not de_outros:
+        return
+    try:
+        res = get_supabase().table('profiles').select('id').eq('is_admin', True).execute()
+        admins = {str(p['id']) for p in (res.data or [])}
+    except Exception as e:
+        app.logger.info(f"Não foi possível listar admins: {e}")
+        admins = set()
+    for r in de_outros:
+        r['feita_pelo_sindico'] = str(r.get('user_id')) in admins
+
 @app.route('/')
 def index():
     user = g.user
@@ -324,6 +340,7 @@ def index():
         r['display_end'] = r['end_time'][:5]
 
     minhas, outras = separar_reservas(res.data, user)
+    marcar_reservas_do_sindico(minhas, user)
     return render_template('index.html', minhas=minhas, outras=outras, user=user,
                            aviso_whatsapp=session.pop('aviso_whatsapp', None))
 

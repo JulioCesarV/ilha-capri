@@ -16,6 +16,10 @@
         </form>
     </div>
     {% elif user and r.unit_number == user.unit_number %}
+    {% if r.feita_pelo_sindico %}
     <p class="mt-3 text-base text-slate-600">Feita pelo síndico. Para mudar, fale com ele.</p>
+    {% else %}
+    <p class="mt-3 text-base text-slate-600">Feita por outra pessoa da sua unidade. Para mudar, fale com ela.</p>
+    {% endif %}
     {% endif %}
 </div>
