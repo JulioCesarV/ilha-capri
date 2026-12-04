@@ -63,7 +63,12 @@ que não consegue usar o sistema sozinho.
 
 ## Decisões do builder (podem ser revistas)
 
-- **Admin continua isento da regra dos 15 dias**, também quando reserva para outra unidade.
+- **Regra dos 15 dias (decidido por Julio)**: o admin fica isento ao
+  reservar, mas a reserva que ele faz **conta para a unidade escolhida**.
+  Se o admin reserva o sábado 06/12 para a 101, o morador da 101 não
+  consegue reservar o sábado 13/12. Isso já sai naturalmente do código
+  atual (a verificação busca reservas por `unit_number`, sem olhar quem
+  criou), e precisa ser preservado e coberto por teste.
 - **Admin também pode trocar a unidade ao editar uma reserva** (para corrigir engano).
 - **Cadastros antigos com unidade fora da lista**: na edição pelo admin, o
   valor atual aparece como opção extra "(fora da lista)" para que salvar
