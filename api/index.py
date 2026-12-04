@@ -93,6 +93,16 @@ def unidade_permitida(valor, extras=()):
         return False
     return valor in UNIDADES or valor in [e for e in extras if e]
 
+def unidade_da_reserva(user, unidade_form, unidade_atual=None):
+    """Unidade em nome da qual a reserva será feita.
+    Morador comum: sempre a do perfil (o formulário é ignorado).
+    Admin: a escolhida, se válida (lista, a própria unidade ou a atual da reserva)."""
+    if not user.get('is_admin'):
+        return user['unit_number']
+    if unidade_permitida(unidade_form, extras=(user.get('unit_number'), unidade_atual)):
+        return unidade_form
+    return None
+
 def mensagem_erro_cadastro(erro):
     texto = str(erro).lower()
     if 'already registered' in texto:
@@ -147,28 +157,27 @@ def verificar_conflito(data, inicio, fim, reserva_id=None):
     return len(res.data) > 0
 
 # --- FUNÇÃO AUXILIAR: VALIDAÇÃO DA REGRA DE 15 DIAS ---
-def validar_sabado_15_dias(unit_number, data_escolhida_str, reserva_id_atual=None):
-    data_nova = datetime.strptime(data_escolhida_str, '%Y-%m-%d').date()
-
-    db = get_supabase()
-    res = db.table('reservations').select('id, reservation_date').eq('unit_number', unit_number).execute()
-
-    for r in res.data:
+def sabado_em_conflito(data_nova, reservas, reserva_id_atual=None):
+    """Regra dos 15 dias entre sábados. `reservas` são as reservas da unidade
+    (não importa quem criou — a do admin também conta; reserva excluída não
+    está mais no banco, então não conta). Retorna a data em conflito
+    (dd/mm/aaaa) ou None."""
+    for r in reservas:
         if reserva_id_atual and str(r['id']) == str(reserva_id_atual):
             continue
-
         data_existente = datetime.strptime(r['reservation_date'], '%Y-%m-%d').date()
-
-        # Só considera reservas que caem em sábado
-        if data_existente.weekday() != 5:
+        if data_existente.weekday() != 5:  # só sábados contam
             continue
+        if abs((data_nova - data_existente).days) < 15:
+            return data_existente.strftime('%d/%m/%Y')
+    return None
 
-        diferenca = abs((data_nova - data_existente).days)
-
-        if diferenca < 15:
-            return False, data_existente.strftime('%d/%m/%Y')
-
-    return True, None
+def validar_sabado_15_dias(unit_number, data_escolhida_str, reserva_id_atual=None):
+    data_nova = datetime.strptime(data_escolhida_str, '%Y-%m-%d').date()
+    db = get_supabase()
+    res = db.table('reservations').select('id, reservation_date').eq('unit_number', unit_number).execute()
+    data_conflito = sabado_em_conflito(data_nova, res.data, reserva_id_atual)
+    return data_conflito is None, data_conflito
 
 @app.route('/')
 def index():
@@ -258,6 +267,11 @@ def reservar():
             return redirect(url_for('reservar'))
         data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
+        unidade = unidade_da_reserva(user, request.form.get('unidade'))
+        if not unidade:
+            flash("⚠️ Selecione uma unidade válida.")
+            return redirect(url_for('reservar'))
+
         # REGRA DE 15 DIAS ENTRE SÁBADOS (Admins estão isentos)
         if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
             passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data)
@@ -269,14 +283,19 @@ def reservar():
             flash("⚠️ Erro: Este horário já está ocupado.")
             return redirect(url_for('reservar'))
 
-        db = get_supabase()
-        db.table('reservations').insert({
-            "user_id": user['id'], "unit_number": user['unit_number'],
-            "reservation_date": data, "start_time": inicio_str, "end_time": fim_str
-        }).execute()
+        try:
+            db = get_supabase()
+            db.table('reservations').insert({
+                "user_id": user['id'], "unit_number": unidade,
+                "reservation_date": data, "start_time": inicio_str, "end_time": fim_str
+            }).execute()
+        except Exception as e:
+            app.logger.error(f"Erro ao salvar reserva: {e}")
+            flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
+            return redirect(url_for('reservar'))
         flash("✅ Reserva realizada!")
         return redirect(url_for('index'))
-    return render_template('reservar.html')
+    return render_template('reservar.html', user=user, unidades=UNIDADES)
 
 @app.route('/editar/<id>', methods=['GET', 'POST'])
 def editar(id):
@@ -309,6 +328,11 @@ def editar(id):
             return redirect(url_for('editar', id=id))
         data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
+        unidade = unidade_da_reserva(user, request.form.get('unidade'), unidade_atual=res_data['unit_number'])
+        if not unidade:
+            flash("⚠️ Selecione uma unidade válida.")
+            return redirect(url_for('editar', id=id))
+
         # REGRA DE 15 DIAS ENTRE SÁBADOS NA EDIÇÃO (Admins estão isentos)
         if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
             passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data, id)
@@ -320,12 +344,18 @@ def editar(id):
             flash("⚠️ Erro: Conflito de horário.")
             return redirect(url_for('editar', id=id))
 
-        db.table('reservations').update({
-            "reservation_date": data, "start_time": inicio_str, "end_time": fim_str
-        }).eq('id', id).execute()
+        alteracoes = {"reservation_date": data, "start_time": inicio_str, "end_time": fim_str}
+        if user['is_admin']:
+            alteracoes["unit_number"] = unidade
+        try:
+            db.table('reservations').update(alteracoes).eq('id', id).execute()
+        except Exception as e:
+            app.logger.error(f"Erro ao atualizar reserva: {e}")
+            flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
+            return redirect(url_for('editar', id=id))
         flash("✅ Atualizado com sucesso!")
         return redirect(url_for('index'))
-    return render_template('editar.html', r=res_data)
+    return render_template('editar.html', r=res_data, user=user, unidades=UNIDADES)
 
 @app.route('/delete/<id>', methods=['POST'])
 def delete(id):

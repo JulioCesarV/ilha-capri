@@ -12,6 +12,21 @@
 
     <form method="POST" class="space-y-6">
 
+        {% set padrao = r.unit_number %}
+        {% if user and user.is_admin %}
+        <div>
+            <label class="text-xs font-bold text-slate-400 uppercase">Unidade</label>
+            <select name="unidade" class="w-full h-16 p-4 bg-slate-50 rounded-2xl font-bold text-lg">
+                {% if padrao and padrao not in unidades %}
+                <option value="{{ padrao }}" selected>{{ padrao }}</option>
+                {% endif %}
+                {% for un in unidades %}
+                <option value="{{ un }}" {% if un == padrao %}selected{% endif %}>{{ un }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+
         <div>
             <label class="text-xs font-bold text-slate-400 uppercase">Data</label>
             <input type="date" name="data"

@@ -79,3 +79,50 @@ def test_mensagens_de_cadastro():
     assert "já está cadastrado" in index.mensagem_erro_cadastro(Exception("User already registered"))
     assert "6 caracteres" in index.mensagem_erro_cadastro(Exception("Password should be at least 6 characters"))
     assert "Não foi possível" in index.mensagem_erro_cadastro(Exception("boom"))
+
+
+MORADOR = {"id": "m1", "unit_number": "101", "is_admin": False}
+ADMIN = {"id": "a1", "unit_number": "407", "is_admin": True}
+
+
+def test_morador_nao_escolhe_unidade():
+    assert index.unidade_da_reserva(MORADOR, "305") == "101"
+    assert index.unidade_da_reserva(MORADOR, None) == "101"
+
+
+def test_admin_escolhe_unidade():
+    assert index.unidade_da_reserva(ADMIN, "101") == "101"
+    assert index.unidade_da_reserva(ADMIN, "999") is None
+
+
+def test_admin_com_unidade_legada():
+    admin = {**ADMIN, "unit_number": "Apto 407"}
+    assert index.unidade_da_reserva(admin, "Apto 407") == "Apto 407"
+    assert index.unidade_da_reserva(ADMIN, "101A", unidade_atual="101A") == "101A"
+
+
+SAB = date(2026, 12, 12)
+
+
+def r(id_, iso):
+    return {"id": id_, "reservation_date": iso}
+
+
+def test_reserva_feita_pelo_admin_conta_para_a_unidade():
+    # a linha veio da busca por unit_number; quem criou não importa
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-12-05")]) == "05/12/2026"
+
+
+def test_intervalos_entre_sabados():
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-11-28")]) == "28/11/2026"  # 14 dias
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-11-21")]) is None          # 21 dias
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-12-26")]) == "26/12/2026"  # futuro
+
+
+def test_ignora_dias_de_semana_e_a_propria_reserva():
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-12-10")]) is None
+    assert index.sabado_em_conflito(SAB, [r(7, "2026-12-05")], reserva_id_atual="7") is None
+
+
+def test_reserva_excluida_nao_conta():
+    assert index.sabado_em_conflito(SAB, []) is None
