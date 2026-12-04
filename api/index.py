@@ -323,7 +323,9 @@ def index():
         r['display_start'] = r['start_time'][:5]
         r['display_end'] = r['end_time'][:5]
 
-    return render_template('index.html', reservations=res.data, user=user)
+    minhas, outras = separar_reservas(res.data, user)
+    return render_template('index.html', minhas=minhas, outras=outras, user=user,
+                           aviso_whatsapp=session.pop('aviso_whatsapp', None))
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
@@ -430,6 +432,9 @@ def reservar():
             flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
             return tela_reserva(user, form=request.form)
         flash("✅ Reserva realizada!")
+        # botão "Avisar no WhatsApp" aparece uma vez na página inicial
+        session['aviso_whatsapp'] = link_whatsapp(
+            texto_aviso_whatsapp(dados['data_obj'], inicio_str, fim_str, unidade))
         return redirect(url_for('index'))
     return tela_reserva(user)
 

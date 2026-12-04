@@ -141,3 +141,24 @@ def test_edicao_com_erro_nao_apaga_o_que_foi_escolhido(monkeypatch):
     html = resp.get_data(as_text=True)
     assert resp.status_code == 200 and "Conflito de horário" in html
     assert 'value="2099-12-14"' in html and '<option value="10:00" selected>' in html
+
+
+def test_reserva_criada_oferece_aviso_uma_vez(monkeypatch):
+    class Db:
+        def table(self, nome):
+            return Consulta([])
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: False)
+    cliente = index.app.test_client()
+    resp = cliente.post("/reservar", data={"data": "2099-12-14", "inicio": "18:00", "fim": "22:00"})
+    assert resp.status_code == 302
+    with cliente.session_transaction() as s:
+        assert "wa.me/?text=" in s["aviso_whatsapp"]
+        assert "Unidade%20101" in s["aviso_whatsapp"]
+    html = cliente.get("/").get_data(as_text=True)
+    assert "Avisar no WhatsApp" in html
+    with cliente.session_transaction() as s:
+        assert "aviso_whatsapp" not in s
