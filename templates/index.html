@@ -43,7 +43,7 @@
             <a href="/editar/{{r.id}}" class="flex items-center justify-center gap-2 py-3 text-blue-800 bg-blue-50 border-2 border-blue-200 rounded-2xl font-bold text-base">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Editar</span>
             </a>
-            <form method="POST" action="/delete/{{r.id}}" onsubmit="return confirm({{ ('Cancelar a reserva de ' ~ r.display_date ~ '?')|tojson|forceescape }})">
+            <form method="POST" action="/delete/{{r.id}}" data-confirmar="Cancelar a reserva de {{ r.display_date }}?" onsubmit="return pedirConfirmacao(this)">
                 <button type="submit" class="w-full flex items-center justify-center gap-2 py-3 text-red-800 bg-red-50 border-2 border-red-200 rounded-2xl font-bold text-base">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Cancelar</span>
                 </button>
@@ -57,4 +57,58 @@
     </div>
     {% endfor %}
 </div>
+
+{# Janela de confirmação com a cara do sistema (no lugar da caixa nativa do navegador) #}
+<dialog id="janela-confirmar" class="w-[calc(100%-2rem)] max-w-sm p-0 rounded-3xl shadow-2xl border border-slate-200">
+    <div class="p-6 text-center">
+        <div class="mx-auto mb-4 w-14 h-14 flex items-center justify-center rounded-full bg-red-50 text-red-700">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        </div>
+        <p id="janela-confirmar-texto" class="text-xl font-black text-slate-900 mb-2"></p>
+        <p class="text-base text-slate-600 mb-6">O horário fica livre para outras unidades.</p>
+        <div class="space-y-3">
+            <button type="button" id="janela-confirmar-sim" class="w-full py-4 rounded-2xl bg-red-600 text-white font-bold text-lg">Sim, cancelar a reserva</button>
+            <button type="button" id="janela-confirmar-nao" class="w-full py-4 rounded-2xl bg-slate-100 text-slate-800 font-bold text-lg border-2 border-slate-200">Não, manter a reserva</button>
+        </div>
+    </div>
+</dialog>
+
+<style>
+    #janela-confirmar::backdrop { background: rgba(15, 23, 42, 0.6); }
+</style>
+
+<script>
+    (function () {
+        const janela = document.getElementById('janela-confirmar');
+        let formulario = null;
+
+        window.pedirConfirmacao = function (form) {
+            if (form.dataset.confirmado) return true;
+            // navegador muito antigo sem <dialog>: usa a caixa padrão
+            if (!janela.showModal) return confirm(form.dataset.confirmar);
+            formulario = form;
+            document.getElementById('janela-confirmar-texto').textContent = form.dataset.confirmar;
+            janela.showModal();
+            return false;
+        };
+
+        document.getElementById('janela-confirmar-sim').addEventListener('click', function () {
+            if (!formulario) return;
+            formulario.dataset.confirmado = '1';
+            this.disabled = true;
+            this.textContent = 'Cancelando...';
+            formulario.submit();
+        });
+
+        document.getElementById('janela-confirmar-nao').addEventListener('click', function () {
+            formulario = null;
+            janela.close();
+        });
+
+        // tocar fora da janela também fecha
+        janela.addEventListener('click', function (e) {
+            if (e.target === janela) janela.close();
+        });
+    })();
+</script>
 {% endblock %}

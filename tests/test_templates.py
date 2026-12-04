@@ -117,9 +117,15 @@ def _todas_as_telas():
 def test_lista_tem_botoes_com_texto():
     html = _todas_as_telas()["index.html"]
     assert ">Editar<" in html and ">Cancelar<" in html
-    import html as html_lib, json
-    trecho = re.search(r'confirm\((.*?)\)"', html).group(1)
-    assert json.loads(html_lib.unescape(trecho)) == "Cancelar a reserva de Sábado, 12/12?"
+    assert 'data-confirmar="Cancelar a reserva de Sábado, 12/12?"' in html
+
+
+def test_confirmacao_usa_janela_do_sistema():
+    html = _todas_as_telas()["index.html"]
+    assert '<dialog id="janela-confirmar"' in html
+    assert "Sim, cancelar a reserva" in html and "Não, manter a reserva" in html
+    assert 'onsubmit="return pedirConfirmacao(this)"' in html
+    assert 'onsubmit="return confirm' not in html  # o botão não abre mais a caixa nativa
 
 
 def test_nenhum_campo_com_fonte_pequena():
@@ -174,4 +180,4 @@ def test_edicao_volta_com_escolhas():
 def test_confirmacao_de_cancelar_resiste_a_apostrofo():
     reserva = {**RESERVA_DO_USUARIO, "display_date": "D'Ávila"}
     html = renderizar("index.html", reservations=[reserva], user={"id": "m1", "is_admin": False, "unit_number": "101"})
-    assert "D'Ávila" not in html and "\\u0027" in html
+    assert 'data-confirmar="Cancelar a reserva de D&#39;Ávila?"' in html
