@@ -1,7 +1,8 @@
 import os
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from supabase import create_client, Client
-from datetime import datetime, timedelta
+from datetime import datetime, date, timezone
+from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -14,6 +15,16 @@ if not app.secret_key:
 
 SUPABASE_URL = os.environ.get('SUPABASE_URL')
 SUPABASE_KEY = os.environ.get('SUPABASE_KEY')
+
+# --- FUSO HORÁRIO ---
+# A Vercel roda em UTC; das 21h à meia-noite de Brasília o servidor já
+# estaria no dia seguinte. Toda noção de "hoje" usa o horário de Brasília.
+FUSO = ZoneInfo('America/Sao_Paulo')
+
+def hoje(agora_utc=None):
+    """Data atual em Brasília. `agora_utc` (datetime com fuso) só para testes."""
+    agora_utc = agora_utc or datetime.now(timezone.utc)
+    return agora_utc.astimezone(FUSO).date()
 
 # --- CLIENTE SUPABASE ISOLADO POR REQUEST ---
 # Não usamos mais um cliente global, pois o SDK do Supabase guarda a sessão
@@ -87,11 +98,11 @@ def validar_sabado_15_dias(unit_number, data_escolhida_str, reserva_id_atual=Non
 @app.route('/')
 def index():
     user = get_logged_user()
-    hoje = datetime.now().strftime('%Y-%m-%d')
+    hoje_str = hoje().isoformat()
 
     db = get_supabase()
     res = db.table('reservations').select('*')\
-        .gte('reservation_date', hoje)\
+        .gte('reservation_date', hoje_str)\
         .order('reservation_date', desc=False)\
         .order('start_time', desc=False)\
         .execute()
@@ -190,7 +201,7 @@ def reservar():
             flash("⚠️ Erro: O horário final deve ser depois do horário inicial.")
             return redirect(url_for('reservar'))
 
-        if dt.date() < datetime.now().date():
+        if dt.date() < hoje():
             flash("⚠️ Erro: Não é possível reservar para datas passadas.")
             return redirect(url_for('reservar'))
 
@@ -262,7 +273,7 @@ def editar(id):
             flash("⚠️ Erro: O horário final deve ser depois do horário inicial.")
             return redirect(url_for('editar', id=id))
 
-        if dt.date() < datetime.now().date():
+        if dt.date() < hoje():
             flash("⚠️ Erro: Não é possível reservar para datas passadas.")
             return redirect(url_for('editar', id=id))
 
@@ -315,11 +326,11 @@ def admin_usuarios():
     profiles = profiles_res.data
     reservations_res = db.table('reservations').select('*').execute()
     all_reservations = reservations_res.data
-    hoje = datetime.now().date()
+    data_hoje = hoje()
 
     for p in profiles:
         user_res = [r for r in all_reservations if r['user_id'] == p['id']]
-        past_res = [r for r in user_res if datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() <= hoje]
+        past_res = [r for r in user_res if datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() <= data_hoje]
         p['total_uses'] = len(past_res)
 
         if past_res:
