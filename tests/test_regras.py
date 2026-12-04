@@ -1,0 +1,133 @@
+from datetime import datetime, timezone, date
+
+import index
+
+
+def test_hoje_apos_21h_brasilia_ainda_e_o_mesmo_dia():
+    # 05/12 01:30 UTC == 04/12 22:30 em Brasília
+    assert index.hoje(datetime(2026, 12, 5, 1, 30, tzinfo=timezone.utc)) == date(2026, 12, 4)
+
+
+def test_hoje_de_manha():
+    assert index.hoje(datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)) == date(2026, 12, 4)
+
+
+import pytest
+
+
+@pytest.mark.parametrize("entrada,esperado", [
+    ("18", "18:00"), ("9", "09:00"), ("930", "09:30"), ("0930", "09:30"),
+    ("9:30", "09:30"), ("09:30", "09:30"), (" 18:00 ", "18:00"), ("18:", "18:00"),
+    ("24", None), ("9:75", None), ("18:5", None), ("12345", None), ("", None),
+    (None, None), ("abc", None),
+])
+def test_normalizar_hora(entrada, esperado):
+    assert index.normalizar_hora(entrada) == esperado
+
+
+HOJE = date(2026, 12, 4)  # sexta
+
+
+def test_valida_e_normaliza():
+    ok, erro = index.validar_reserva("2026-12-05", "18", "2130", HOJE)
+    assert erro is None and ok["inicio"] == "18:00" and ok["fim"] == "21:30"
+    assert ok["data"] == "2026-12-05" and ok["data_obj"] == date(2026, 12, 5)
+
+
+def test_reserva_para_hoje_e_aceita():
+    assert index.validar_reserva("2026-12-04", "19:00", "22:00", HOJE)[1] is None
+
+
+@pytest.mark.parametrize("data,ini,fim,trecho", [
+    ("lixo", "10:00", "12:00", "Data inválida"),
+    (None, "10:00", "12:00", "Data inválida"),
+    ("2026-12-05", "9:75", "12:00", "Horário inválido"),
+    ("2026-12-05", "07:59", "12:00", "08:00 às 22:00"),
+    ("2026-12-05", "21:30", "22:30", "08:00 às 22:00"),
+    ("2026-12-06", "10:00", "12:00", "domingos"),
+    ("2026-12-05", "12:00", "12:00", "horário final"),
+    ("2026-12-03", "10:00", "12:00", "datas passadas"),
+])
+def test_recusas(data, ini, fim, trecho):
+    ok, erro = index.validar_reserva(data, ini, fim, HOJE)
+    assert ok is None and trecho in erro
+
+
+def test_limites_exatos_aceitos():
+    assert index.validar_reserva("2026-12-05", "08:00", "22:00", HOJE)[1] is None
+
+
+def test_unidades():
+    assert len(index.UNIDADES) == 32
+    assert index.UNIDADES[0] == "101" and index.UNIDADES[-1] == "408"
+    assert "109" not in index.UNIDADES and "500" not in index.UNIDADES
+
+
+def test_unidade_permitida():
+    assert index.unidade_permitida("305")
+    assert not index.unidade_permitida("Apto 101")
+    assert not index.unidade_permitida("")
+    assert not index.unidade_permitida(None)
+    assert index.unidade_permitida("Apto 101", extras=("Apto 101",))
+
+
+def test_extras_vazios_nao_liberam_valor_vazio():
+    assert not index.unidade_permitida("", extras=(None, ""))
+
+
+def test_mensagens_de_cadastro():
+    assert "já está cadastrado" in index.mensagem_erro_cadastro(Exception("User already registered"))
+    assert "6 caracteres" in index.mensagem_erro_cadastro(Exception("Password should be at least 6 characters"))
+    assert "Não foi possível" in index.mensagem_erro_cadastro(Exception("boom"))
+
+
+MORADOR = {"id": "m1", "unit_number": "101", "is_admin": False}
+ADMIN = {"id": "a1", "unit_number": "407", "is_admin": True}
+
+
+def test_morador_nao_escolhe_unidade():
+    assert index.unidade_da_reserva(MORADOR, "305") == "101"
+    assert index.unidade_da_reserva(MORADOR, None) == "101"
+
+
+def test_admin_escolhe_unidade():
+    assert index.unidade_da_reserva(ADMIN, "101") == "101"
+    assert index.unidade_da_reserva(ADMIN, "999") is None
+
+
+def test_admin_com_unidade_legada():
+    admin = {**ADMIN, "unit_number": "Apto 407"}
+    assert index.unidade_da_reserva(admin, "Apto 407") == "Apto 407"
+    assert index.unidade_da_reserva(ADMIN, "101A", unidade_atual="101A") == "101A"
+
+
+SAB = date(2026, 12, 12)
+
+
+def r(id_, iso):
+    return {"id": id_, "reservation_date": iso}
+
+
+def test_reserva_feita_pelo_admin_conta_para_a_unidade():
+    # a linha veio da busca por unit_number; quem criou não importa
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-12-05")]) == "05/12/2026"
+
+
+def test_intervalos_entre_sabados():
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-11-28")]) == "28/11/2026"  # 14 dias
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-11-21")]) is None          # 21 dias
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-12-26")]) == "26/12/2026"  # futuro
+
+
+def test_ignora_dias_de_semana_e_a_propria_reserva():
+    assert index.sabado_em_conflito(SAB, [r(1, "2026-12-10")]) is None
+    assert index.sabado_em_conflito(SAB, [r(7, "2026-12-05")], reserva_id_atual="7") is None
+
+
+def test_reserva_excluida_nao_conta():
+    assert index.sabado_em_conflito(SAB, []) is None
+
+
+@pytest.mark.parametrize("entrada", ["²", "١٨", "1²:00", "١٨:٠٠"])
+def test_digitos_nao_ascii_sao_recusados_sem_erro(entrada):
+    assert index.normalizar_hora(entrada) is None

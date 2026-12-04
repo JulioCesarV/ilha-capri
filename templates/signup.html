@@ -8,7 +8,12 @@
             <input type="text" name="sobrenome" placeholder="Sobrenome" class="w-1/2 p-4 bg-slate-50 rounded-xl border-none" required>
         </div>
         <input type="email" name="email" placeholder="E-mail pessoal" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
-        <input type="text" name="unidade" placeholder="Número da Unidade (Ex: 101)" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
+        <select name="unidade" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
+            <option value="" disabled selected>Selecione sua unidade</option>
+            {% for un in unidades %}
+            <option value="{{ un }}">{{ un }}</option>
+            {% endfor %}
+        </select>
         <input type="tel" name="whatsapp" placeholder="WhatsApp (DDD+Número)" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
         <input type="password" name="password" placeholder="Crie uma senha" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
         <input type="password" name="confirm_password" placeholder="Confirme a senha" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>

@@ -7,7 +7,7 @@ Este é um sistema web minimalista e funcional desenvolvido para a gestão de re
 ## 🚀 Funcionalidades
 
 ### 👤 Para os Condôminos
-- **Cadastro Simples:** Registro através de e-mail pessoal, nome, sobrenome, WhatsApp e número da unidade.
+- **Cadastro Simples:** Registro através de e-mail pessoal, nome, sobrenome, WhatsApp e unidade (escolhida de uma lista com as 32 unidades).
 - **Reserva Inteligente:** Calendário interativo para seleção de datas e horários.
 - **Regras Automáticas:** O sistema impede reservas aos domingos e fora do horário permitido (08h às 22h - Lei do Silêncio).
 - **Meus Agendamentos:** Possibilidade de editar ou excluir suas próprias reservas.
@@ -16,7 +16,7 @@ Este é um sistema web minimalista e funcional desenvolvido para a gestão de re
 ### 🔐 Para o Administrador
 - **Painel de Controle:** Visualização de todos os moradores cadastrados.
 - **Gestão de Moradores:** Editar dados de qualquer morador ou excluí-los se necessário.
-- **Gestão de Reservas:** Criar, editar ou excluir reservas de qualquer unidade.
+- **Gestão de Reservas:** Criar, editar ou excluir reservas de qualquer unidade. Ao reservar, o admin escolhe a unidade (o padrão é a dele) — útil para ajudar moradores que não conseguem usar o sistema.
 - **Sistema de Bloqueio:** Botão para bloquear usuários inadimplentes, impedindo-os de realizar novas reservas até a regularização com o síndico.
 - **WhatsApp Direto:** Link integrado para iniciar conversas com os moradores com apenas um clique.
 
@@ -38,9 +38,10 @@ Este é um sistema web minimalista e funcional desenvolvido para a gestão de re
 1. **Horário de Funcionamento:** Reservas permitidas apenas das 08:00 às 22:00.
 2. **Dias Permitidos:** De segunda a sábado. Domingos são bloqueados para manutenção/limpeza.
 3. **Conflito de Horário:** O sistema impede automaticamente duas reservas no mesmo intervalo de tempo.
-4. **Regra dos 15 dias (sábados):** Cada unidade pode ter apenas um sábado reservado a cada 15 dias. Reservas em dias de semana não têm essa restrição.
-5. **Segurança (RLS):** Tabelas protegidas por *Row Level Security* no banco de dados, garantindo que um morador não altere dados de outro.
-6. **Privacidade:** O Dashboard oculta reservas que já passaram, mantendo a tela inicial sempre limpa e atualizada.
+4. **Regra dos 15 dias (sábados):** Cada unidade pode ter apenas um sábado reservado a cada 15 dias. Reservas em dias de semana não têm essa restrição. Reservas feitas pelo admin para uma unidade também contam; reservas excluídas não contam.
+5. **Horário de Brasília:** Datas e "hoje" usam o fuso `America/Sao_Paulo` (o servidor da Vercel roda em UTC).
+6. **Segurança (RLS):** Tabelas protegidas por *Row Level Security* no banco de dados, garantindo que um morador não altere dados de outro.
+7. **Privacidade:** O Dashboard oculta reservas que já passaram, mantendo a tela inicial sempre limpa e atualizada.
 
 ---
 
@@ -62,11 +63,20 @@ No ambiente local (arquivo `.env`) ou na Vercel, configure as seguintes chaves:
 ├── api/
 │   └── index.py        # Lógica principal do servidor
 ├── templates/          # Arquivos HTML (Frontend)
+├── tests/              # Testes automatizados (pytest)
 ├── requirements.txt    # Dependências do Python
+├── requirements-dev.txt # Dependências de desenvolvimento (pytest)
 ├── vercel.json         # Configuração de deploy da Vercel
 ├── .gitignore          # Arquivos ignorados pelo Git (.env)
 ├── README.md           # Este arquivo (visão geral)
 └── CONTEXTO.md         # Contexto técnico completo
+```
+
+### 4. Testes
+Os testes não acessam o Supabase (usam credenciais falsas):
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
 ```
 
 ---

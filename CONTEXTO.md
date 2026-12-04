@@ -48,7 +48,9 @@ ilha-capri/
 │   ├── reservar.html
 │   ├── signup.html
 │   └── usuarios.html
+├── tests/              # Testes automatizados (pytest, sem banco)
 ├── requirements.txt    # Dependências Python
+├── requirements-dev.txt # pytest
 ├── vercel.json         # Configuração de deploy
 ├── .gitignore          # Arquivos ignorados (.env, venv/, *.bak)
 ├── README.md           # Visão geral do projeto
@@ -65,8 +67,12 @@ ilha-capri/
 - **Dias permitidos**: segunda a sábado (domingos bloqueados para limpeza)
 - **Conflito de horário**: sistema impede duas reservas no mesmo intervalo
 - **Regra dos 15 dias (sábados)**: cada unidade pode reservar apenas **um sábado** a cada 15 dias. Reservas em dias de semana não têm essa restrição. (A regra é por unidade, não por conta — evita burla com múltiplas contas.)
-  (a regra é por unidade, não por conta — evita burla com múltiplas contas)
 - **Cancelamento/edição**: morador pode editar/excluir suas próprias reservas
+- **Reserva pelo admin**: só o admin escolhe a unidade da reserva (padrão: a dele).
+  A reserva fica em nome do admin, com a unidade escolhida. O admin é isento da
+  regra dos 15 dias, mas a reserva que ele faz **conta** para a unidade escolhida.
+  Reserva excluída deixa de contar.
+- **Fuso**: todo "hoje" usa `America/Sao_Paulo` (a Vercel roda em UTC)
 - **Bloqueio**: moradores inadimplentes (marcados como `is_blocked`) não
   podem reservar nem editar reservas
 
@@ -76,6 +82,8 @@ ilha-capri/
 - **Múltiplas contas por unidade**: permitido atualmente (casais, família)
   - Futuro: avaliar bloqueio para 1 conta por unidade
 - **Campos**: nome completo, e-mail, WhatsApp, unidade, senha
+- **Unidade**: escolhida de uma lista fixa (101–108, 201–208, 301–308, 401–408).
+  Cadastros antigos com valor fora da lista são preservados até o admin corrigir.
 
 ### Administrador
 
@@ -89,6 +97,8 @@ ilha-capri/
 
 - Rotas de ação (delete, toggle_block) exigem **POST** (não GET)
 - Sessão isolada por request (cliente Supabase recriado a cada chamada)
+- Login renovado automaticamente com o `refresh_token`; se a renovação
+  falhar, a sessão é limpa e o morador vê "Sua sessão expirou"
 - RLS do Supabase ativo (Row Level Security)
 - Chaves de API apenas em variáveis de ambiente (nunca no código)
 
@@ -104,8 +114,10 @@ ilha-capri/
 | Horário 08h-22h | ✅ Implementado |
 | Edição/deleção de reserva: apenas **dono** ou **admin** | ✅ Implementado |
 | Múltiplas contas por unidade | ⚠️ Permitido por ora; futuro avaliar 1 conta por unidade |
+| Admin reserva para qualquer unidade | ✅ Em nome do admin; conta na regra dos 15 dias da unidade |
+| Unidade em lista fixa (32 unidades) | ✅ Implementado |
 | Taxa/caução | ❌ Não há |
-| Deletar morador | ✅ Manual (Auth + profiles). Rota do painel admin será removida no futuro |
+| Deletar morador | ✅ Manual (Auth + profiles). Rota do painel admin removida |
 | Alterar e-mail do morador | ⚠️ Manual (direto no Auth). Sincronização automática será avaliada no futuro |
 
 ---
@@ -158,6 +170,7 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 | #3 | Regra dos 15 dias por unidade + rotas admin POST + proteção admin auto-rebaixar + WhatsApp vazio + logging |
 | #4 | Regra dos 15 dias só entre sábados + edição/deleção apenas pelo dono/admin + robustez com IDs inválidos |
 | #5 | Atualização do rodapé (footer) com contato de suporte para problemas de acesso e ajustes de legibilidade |
+| #7 | Fuso de Brasília, hora digitada, renovação de login, unidade por lista, admin reserva para qualquer unidade, testes automatizados |
 
 ### Bugs corrigidos (referência)
 
@@ -172,6 +185,12 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 - `confirm_password` ignorado no signup
 - Admin podia se rebaixar sem querer
 - Regra dos 15 dias era por conta, não por unidade
+- Servidor em UTC: das 21h à meia-noite as reservas do dia sumiam e reservar para hoje dava "data passada"
+- Hora digitada como "18" ou "9" causava erro 500 (`formatTime`)
+- Login caía após 1h e o botão "Sair" continuava aparecendo
+- Unidade em texto livre permitia burlar a regra dos 15 dias ("101" ≠ "Apto 101")
+- `toggle_block` e edição de morador quebravam com id inválido
+- Erro de cadastro aparecia em inglês
 
 ---
 
@@ -191,7 +210,6 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 
 ### 🟡 Média prioridade
 
-- `formatTime` no JS aceita "0" e passa pro backend → erro 500
 - Contagem "total de usos" no painel admin inclui reservas de hoje
 - `<input type="date">` sem atributo `min` (permite selecionar datas passadas no front)
 - Todas as mensagens `flash` usam o mesmo estilo visual (sem diferenciação
@@ -202,7 +220,7 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 
 - **Sem CSRF protection**: formulários POST não têm token CSRF
   (mitigado por sessão isolada + validações de backend, mas ideal adicionar Flask-WTF)
-- **Sem testes automatizados**
+- **Testes automatizados**: cobrem regras puras e algumas rotas (sem banco); fluxos com Supabase ainda são testados manualmente
 - **Sem error handler global** (`@app.errorhandler`)
 - **Logging estruturado**: hoje usa `app.logger.error` simples
 - **Rodar com gunicorn em produção** (hoje usa `app.run()`)
@@ -328,8 +346,7 @@ mantenedor do projeto: [@JulioCesarV](https://github.com/JulioCesarV).
 
 6. **Notificações por e-mail** — avisar moradores sobre confirmação,
    cancelamento e lembretes de reserva
-7. **Testes automatizados** — pelo menos dos fluxos críticos (login,
-   reserva, delete)
+7. **Ampliar testes automatizados** — fluxos com banco (login, reserva, delete)
 8. **Painel de admin com relatórios** — reservas do mês, unidades mais
    ativas, inadimplentes
 9. **Rodar com gunicorn em produção** — em vez do servidor de dev do Flask
@@ -351,5 +368,5 @@ do Residencial Ilha de Capri.
 
 ---
 
-**Última atualização**: 10/10/2026
+**Última atualização**: 04/12/2026
 **Mantenedor**: [@JulioCesarV](https://github.com/JulioCesarV)
