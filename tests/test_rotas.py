@@ -93,3 +93,23 @@ def test_reservar_usa_hoje_de_brasilia(monkeypatch):
     monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
     html = index.app.test_client().get("/reservar").get_data(as_text=True)
     assert 'min="2026-12-04"' in html
+
+
+def test_cadastro_com_erro_volta_preenchido_sem_senha(monkeypatch):
+    class Auth:
+        def sign_up(self, dados):
+            raise Exception("boom")
+
+    class Db:
+        auth = Auth()
+
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [])
+    html = index.app.test_client().post("/signup", data={
+        "nome": "Maria", "sobrenome": "Silva", "email": "maria@exemplo.com", "unidade": "305",
+        "whatsapp": "11999999999", "password": "segredo123", "confirm_password": "segredo123",
+    }).get_data(as_text=True)
+    assert 'value="Maria"' in html and 'value="maria@exemplo.com"' in html
+    assert '<option value="305" selected>' in html
+    assert "segredo123" not in html
+    assert "Não foi possível criar a conta" in html

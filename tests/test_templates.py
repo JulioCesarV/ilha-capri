@@ -89,3 +89,52 @@ def test_edicao_de_reserva_passada_nao_tem_min():
 def test_admin_sem_unidade_ve_escolha():
     html = renderizar("reservar.html", user={"is_admin": True, "unit_number": None}, **CTX)
     assert '<option value="" disabled selected>Escolha a unidade</option>' in html
+
+
+import re
+
+RESERVA_DO_USUARIO = {"id": 1, "user_id": "m1", "unit_number": "101",
+                      "display_date": "Sábado, 12/12", "display_start": "18:00", "display_end": "22:00"}
+PERFIL = {"id": "x", "full_name": "Maria Silva", "email": "m@a", "whatsapp": "11999999999",
+          "unit_number": "101", "is_admin": False, "is_blocked": False,
+          "total_uses": 2, "last_use": "Sábado, 28/11", "wa_link": "https://wa.me/5511999999999"}
+
+
+def _todas_as_telas():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:00:00", "end_time": "22:00:00", "unit_number": "101"}
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    return {
+        "signup.html": renderizar("signup.html", unidades=index.UNIDADES),
+        "login.html": renderizar("login.html"),
+        "reservar.html": renderizar("reservar.html", user={**morador, "is_admin": True}, **CTX),
+        "editar.html": renderizar("editar.html", r=r, user=morador, **CTX),
+        "admin_edit_user.html": renderizar("admin_edit_user.html", u=PERFIL, current_user={"id": "y"}, unidades=index.UNIDADES),
+        "index.html": renderizar("index.html", reservations=[RESERVA_DO_USUARIO], user=morador),
+        "usuarios.html": renderizar("usuarios.html", profiles=[PERFIL], user={"id": "a", "is_admin": True}),
+    }
+
+
+def test_lista_tem_botoes_com_texto():
+    html = _todas_as_telas()["index.html"]
+    assert ">Editar<" in html and ">Cancelar<" in html
+    assert "Cancelar a reserva de Sábado, 12/12?" in html
+
+
+def test_nenhum_campo_com_fonte_pequena():
+    for nome, html in _todas_as_telas().items():
+        for tag in re.findall(r"<(?:input|select)\b[^>]*>", html):
+            if 'type="hidden"' in tag:
+                continue
+            assert "text-xs" not in tag and "text-sm" not in tag, (nome, tag)
+            assert "text-base" in tag or "text-lg" in tag, (nome, tag)
+
+
+def test_sem_textos_minusculos():
+    for nome, html in _todas_as_telas().items():
+        for minusculo in ("text-[9px]", "text-[10px]", "text-[11px]", "text-xs"):
+            assert minusculo not in html, (nome, minusculo)
+
+
+def test_cadastro_confere_senhas_no_navegador():
+    html = renderizar("signup.html", unidades=index.UNIDADES)
+    assert 'id="aviso-senha"' in html and "As senhas não são iguais." in html

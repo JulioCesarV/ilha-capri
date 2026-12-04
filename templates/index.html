@@ -1,61 +1,59 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="flex justify-between items-end mb-6">
-    <h2 class="text-2xl font-black text-blue-900 leading-tight">Reservas</h2>
+    <h2 class="text-2xl font-black text-blue-900 leading-tight">Reservas da Área Gourmet</h2>
     {% if user %}
-    <div class="text-right">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Apto</p>
-        <p class="font-black text-blue-600 text-xl">{{user.unit_number}}</p>
+    <div class="text-right shrink-0 pl-3">
+        <p class="text-sm font-bold text-slate-600">Apto</p>
+        <p class="font-black text-blue-700 text-2xl">{{user.unit_number}}</p>
     </div>
     {% endif %}
 </div>
 
 {% if user and user.is_admin %}
 <div class="mb-6">
-    <a href="/admin/usuarios" class="flex items-center justify-center gap-2 w-full bg-slate-800 text-white text-sm font-bold py-4 rounded-2xl shadow-lg border-2 border-slate-700">
+    <a href="/admin/usuarios" class="flex items-center justify-center gap-2 w-full bg-slate-800 text-white text-base font-bold py-4 rounded-2xl shadow-lg border-2 border-slate-700">
         Gerenciar Moradores
     </a>
 </div>
 {% endif %}
 
 {% if not user %}
-<div class="bg-white p-8 rounded-3xl shadow-sm text-center border border-slate-100">
-    <p class="text-slate-500 mb-6 font-medium">Acesse sua conta para reservar a área gourmet.</p>
-    <a href="/login" class="block w-full bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-100 mb-4 text-center">Entrar no Sistema</a>
-    <a href="/signup" class="text-sm text-blue-600 font-bold">Criar nova conta</a>
+<div class="bg-white p-6 rounded-3xl shadow-sm text-center border border-slate-100 mb-8">
+    <p class="text-slate-700 mb-6 text-lg font-medium">Entre na sua conta para reservar a área gourmet.</p>
+    <a href="/login" class="block w-full bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-100 mb-4 text-center text-lg">Entrar</a>
+    <a href="/signup" class="inline-block py-2 text-base text-blue-700 font-bold underline">Ainda não tenho conta</a>
 </div>
 {% else %}
-<a href="/reservar" class="block w-full bg-blue-600 text-white text-center font-bold py-5 rounded-2xl shadow-xl shadow-blue-100 mb-8 text-lg">
+<a href="/reservar" class="block w-full bg-blue-600 text-white text-center font-bold py-5 rounded-2xl shadow-xl shadow-blue-100 mb-8 text-xl">
     + Nova Reserva
 </a>
 {% endif %}
 
+<h3 class="text-lg font-bold text-slate-700 mb-3">Dias já reservados</h3>
 <div class="space-y-4">
     {% for r in reservations %}
-    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-50 flex justify-between items-center">
-        <div>
-            <p class="text-xl font-black text-blue-900 tracking-tight">{{ r.display_date }}</p>
-            <p class="font-bold text-slate-700 text-base">{{ r.display_start }} às {{ r.display_end }}</p>
-            <p class="text-[11px] font-bold text-slate-700 uppercase tracking-widest mt-1">Unidade {{ r.unit_number }}</p>
-        </div>
-        
+    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200">
+        <p class="text-xl font-black text-blue-900 tracking-tight">{{ r.display_date }}</p>
+        <p class="font-bold text-slate-800 text-lg">{{ r.display_start }} às {{ r.display_end }}</p>
+        <p class="text-base font-semibold text-slate-600 mt-1">Unidade {{ r.unit_number }}</p>
+
         {% if user and (user.is_admin or user.id|string == r.user_id|string) %}
-        <div class="flex gap-2">
-            <a href="/editar/{{r.id}}" class="p-3 text-blue-500 bg-blue-50 rounded-2xl">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <div class="grid grid-cols-2 gap-3 mt-4">
+            <a href="/editar/{{r.id}}" class="flex items-center justify-center gap-2 py-3 text-blue-800 bg-blue-50 border-2 border-blue-200 rounded-2xl font-bold text-base">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Editar</span>
             </a>
-            <form method="POST" action="/delete/{{r.id}}" onsubmit="return confirm('Excluir reserva?')" class="inline">
-                <button type="submit" class="p-3 text-red-500 bg-red-50 rounded-2xl">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <form method="POST" action="/delete/{{r.id}}" onsubmit="return confirm('Cancelar a reserva de {{ r.display_date }}?')">
+                <button type="submit" class="w-full flex items-center justify-center gap-2 py-3 text-red-800 bg-red-50 border-2 border-red-200 rounded-2xl font-bold text-base">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Cancelar</span>
                 </button>
             </form>
         </div>
         {% endif %}
     </div>
     {% else %}
-    <!-- ALTERAÇÃO AQUI: Caso a lista esteja vazia -->
-    <div class="text-center py-10 bg-white rounded-3xl border border-dashed border-slate-200">
-        <p class="text-slate-400 text-sm italic font-medium">Nenhuma reserva agendada para os próximos dias.</p>
+    <div class="text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300">
+        <p class="text-slate-600 text-base font-medium">Nenhuma reserva para os próximos dias.</p>
     </div>
     {% endfor %}
 </div>

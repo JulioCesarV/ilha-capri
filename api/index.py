@@ -313,6 +313,8 @@ def signup():
         except Exception as e:
             app.logger.error(f"Erro em signup: {e}")
             flash(mensagem_erro_cadastro(e))
+            # volta com o formulário preenchido (as senhas nunca são devolvidas)
+            return render_template('signup.html', unidades=UNIDADES, form=request.form)
     return render_template('signup.html', unidades=UNIDADES)
 
 @app.route('/login', methods=['GET', 'POST'])
