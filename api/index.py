@@ -31,6 +31,26 @@ def hoje(agora_utc=None):
     agora_utc = agora_utc or datetime.now(timezone.utc)
     return agora_utc.astimezone(FUSO).date()
 
+# --- DATAS E HORÁRIOS PARA A TELA ---
+DIAS_SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
+
+def data_por_extenso(d):
+    """date(2026, 12, 12) -> "Sábado, 12/12" (sem depender do locale do servidor)."""
+    return f"{DIAS_SEMANA[d.weekday()]}, {d.strftime('%d/%m')}"
+
+def _grade(inicio_min, fim_min):
+    return [f"{m // 60:02d}:{m % 60:02d}" for m in range(inicio_min, fim_min + 1, 30)]
+
+# Opções do formulário, de meia em meia hora (o servidor aceita qualquer horário válido)
+HORARIOS_INICIO = _grade(8 * 60, 21 * 60 + 30)
+HORARIOS_FIM = _grade(8 * 60 + 30, 22 * 60)
+
+def usos_anteriores(reservas, hoje_ref):
+    """Conta só reservas de dias anteriores a hoje. Retorna (total, data mais recente ou None)."""
+    datas = [datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() for r in reservas]
+    passadas = [d for d in datas if d < hoje_ref]
+    return len(passadas), (max(passadas) if passadas else None)
+
 # --- HORA E VALIDAÇÃO DE RESERVA ---
 def normalizar_hora(texto):
     """Aceita "18", "9", "930", "0930", "9:30", "18:" e devolve "HH:MM".
@@ -109,6 +129,11 @@ def unidade_da_reserva(user, unidade_form, unidade_atual=None):
     if unidade_permitida(unidade_form, extras=(user.get('unit_number'), unidade_atual)):
         return unidade_form
     return None
+
+def mensagem_unidade_invalida(user):
+    if not user.get('is_admin') and not user.get('unit_number'):
+        return "⚠️ Seu cadastro está sem unidade. Fale com o síndico."
+    return "⚠️ Selecione uma unidade válida."
 
 def mensagem_erro_cadastro(erro):
     texto = str(erro).lower()
@@ -249,7 +274,7 @@ def index():
 
     for r in res.data:
         dt_obj = datetime.strptime(r['reservation_date'], '%Y-%m-%d')
-        r['display_date'] = dt_obj.strftime('%d/%m/%y')
+        r['display_date'] = data_por_extenso(dt_obj.date())
         r['display_start'] = r['start_time'][:5]
         r['display_end'] = r['end_time'][:5]
 
@@ -326,7 +351,7 @@ def reservar():
 
         unidade = unidade_da_reserva(user, request.form.get('unidade'))
         if not unidade:
-            flash("⚠️ Selecione uma unidade válida.")
+            flash(mensagem_unidade_invalida(user))
             return redirect(url_for('reservar'))
 
         # REGRA DE 15 DIAS ENTRE SÁBADOS (Admins estão isentos)
@@ -387,7 +412,7 @@ def editar(id):
 
         unidade = unidade_da_reserva(user, request.form.get('unidade'), unidade_atual=res_data['unit_number'])
         if not unidade:
-            flash("⚠️ Selecione uma unidade válida.")
+            flash(mensagem_unidade_invalida(user))
             return redirect(url_for('editar', id=id))
 
         # REGRA DE 15 DIAS ENTRE SÁBADOS NA EDIÇÃO (Admins estão isentos)
@@ -437,8 +462,13 @@ def delete(id):
         flash("⚠️ Você não tem permissão para excluir esta reserva.")
         return redirect(url_for('index'))
 
-    db.table('reservations').delete().eq('id', id).execute()
-    flash("✅ Reserva removida.")
+    try:
+        db.table('reservations').delete().eq('id', id).execute()
+    except Exception as e:
+        app.logger.error(f"Erro ao cancelar reserva: {e}")
+        flash("⚠️ Não foi possível cancelar a reserva. Tente novamente.")
+        return redirect(url_for('index'))
+    flash("✅ Reserva cancelada.")
     return redirect(url_for('index'))
 
 @app.route('/admin/usuarios')
@@ -455,16 +485,11 @@ def admin_usuarios():
     data_hoje = hoje()
 
     for p in profiles:
-        user_res = [r for r in all_reservations if r['user_id'] == p['id']]
-        past_res = [r for r in user_res if datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() <= data_hoje]
-        p['total_uses'] = len(past_res)
-
-        if past_res:
-            past_res.sort(key=lambda x: x['reservation_date'], reverse=True)
-            last_date_obj = datetime.strptime(past_res[0]['reservation_date'], '%Y-%m-%d')
-            p['last_use'] = last_date_obj.strftime('%d/%m/%y')
-        else:
-            p['last_use'] = "Nenhuma"
+        # Por unidade: inclui reservas que o admin fez para a unidade
+        da_unidade = [r for r in all_reservations if p.get('unit_number') and r['unit_number'] == p['unit_number']]
+        total, ultima = usos_anteriores(da_unidade, data_hoje)
+        p['total_uses'] = total
+        p['last_use'] = data_por_extenso(ultima) if ultima else "Nenhuma"
 
         raw_phone = ''.join(filter(str.isdigit, p['whatsapp'] or ''))
         if not raw_phone:

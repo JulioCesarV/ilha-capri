@@ -64,3 +64,23 @@ def test_salvar_morador_com_id_invalido_nao_quebra(monkeypatch):
     monkeypatch.setattr(index, "get_supabase", lambda: DbComErro())
     resp = cliente.post("/admin/usuario/editar/xyz", data={"unidade": "101"})
     assert resp.status_code == 302
+
+
+def test_excluir_reserva_com_banco_falhando_nao_quebra(monkeypatch):
+    class Excluir(Consulta):
+        def delete(self, *a, **k):
+            raise RuntimeError("banco caiu")
+
+    class Db:
+        def table(self, nome):
+            return Excluir({"id": 1, "unit_number": "101", "user_id": "m1"})
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    cliente = index.app.test_client()
+    resp = cliente.post("/delete/1")
+    assert resp.status_code == 302
+    with cliente.session_transaction() as s:
+        mensagens = [m for _, m in s.get("_flashes", [])]
+    assert any("Não foi possível cancelar" in m for m in mensagens)
