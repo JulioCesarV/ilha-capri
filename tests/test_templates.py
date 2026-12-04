@@ -226,3 +226,32 @@ def test_botao_whatsapp():
     assert 'href="https://wa.me/?text=abc"' in html and "Avisar no WhatsApp" in html
     html = renderizar("index.html", minhas=[], outras=[], user=M101)
     assert "Avisar no WhatsApp" not in html
+
+
+def _ctx_resumo(reservas):
+    from datetime import datetime
+    r = index.resumo_mes(reservas, 2026, 12)
+    for x in r["lista"]:
+        x["display_date"] = index.data_por_extenso(datetime.strptime(x["reservation_date"], "%Y-%m-%d").date())
+        x["display_start"], x["display_end"] = x["start_time"][:5], x["end_time"][:5]
+    return dict(resumo=r, titulo="Dezembro de 2026", anterior="2026-11", proximo="2027-01",
+                titulo_anterior="Novembro", titulo_proximo="Janeiro", user=ADMIN407)
+
+
+def test_resumo_lista_e_contagem():
+    rs = [{"unit_number": "101", "reservation_date": "2026-12-05", "start_time": "08:00:00", "end_time": "12:00:00"},
+          {"unit_number": "101", "reservation_date": "2026-12-19", "start_time": "18:00:00", "end_time": "22:00:00"},
+          {"unit_number": "305", "reservation_date": "2026-12-05", "start_time": "13:00:00", "end_time": "15:00:00"}]
+    html = renderizar("resumo.html", **_ctx_resumo(rs))
+    assert "Por unidade" in html and "Unidade 101" in html and "2 reservas" in html and "1 reserva<" in html
+    assert "Sábado, 05/12" in html and "Dezembro de 2026" in html
+
+
+def test_resumo_vazio():
+    html = renderizar("resumo.html", **_ctx_resumo([]))
+    assert "Nenhuma reserva neste mês." in html
+
+
+def test_admin_ve_botao_resumo():
+    html = renderizar("index.html", minhas=[], outras=[], user=ADMIN407)
+    assert 'href="/admin/resumo"' in html and "Resumo do mês" in html

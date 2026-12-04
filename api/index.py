@@ -566,6 +566,36 @@ def admin_usuarios():
 
     return render_template('usuarios.html', profiles=profiles, user=user)
 
+@app.route('/admin/resumo')
+def admin_resumo():
+    user = g.user
+    if not user or not user['is_admin']:
+        return redirect(url_for('index'))
+
+    ano, mes = ler_mes(request.args.get('mes'), hoje())
+    anterior, proximo = mes_vizinho(ano, mes, -1), mes_vizinho(ano, mes, 1)
+    try:
+        res = get_supabase().table('reservations').select('*')\
+            .gte('reservation_date', f"{ano:04d}-{mes:02d}-01")\
+            .lt('reservation_date', f"{proximo}-01").execute()
+        reservas = res.data or []
+    except Exception as e:
+        app.logger.error(f"Erro ao carregar resumo do mês: {e}")
+        flash("⚠️ Não foi possível carregar as reservas. Tente novamente.")
+        reservas = []
+
+    resumo = resumo_mes(reservas, ano, mes)
+    for r in resumo['lista']:
+        r['display_date'] = data_por_extenso(datetime.strptime(r['reservation_date'], '%Y-%m-%d').date())
+        r['display_start'] = r['start_time'][:5]
+        r['display_end'] = r['end_time'][:5]
+
+    return render_template('resumo.html', user=user, resumo=resumo,
+                           titulo=f"{MESES[mes - 1]} de {ano}",
+                           anterior=anterior, proximo=proximo,
+                           titulo_anterior=MESES[int(anterior[5:]) - 1],
+                           titulo_proximo=MESES[int(proximo[5:]) - 1])
+
 @app.route('/admin/usuario/toggle_block/<id>', methods=['POST'])
 def toggle_block(id):
     user = g.user
