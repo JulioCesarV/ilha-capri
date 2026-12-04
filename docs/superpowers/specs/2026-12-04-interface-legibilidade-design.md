@@ -28,7 +28,8 @@ pequenas que sobraram da rodada anterior.
    ao escolher um domingo, aviso imediato abaixo do campo e o campo é limpo.
 6. **Horário por lista (opção B, escolhida pelo Julio)**: dois `<select>`
    de meia em meia hora — Início 08:00–21:30, Fim 08:30–22:00, com a
-   primeira opção "Escolha" (obriga escolha consciente). Na edição, a
+   primeira opção "Hora" (obriga escolha consciente; "Escolha" cortava
+   em celulares de 320px). Na edição, a
    reserva atual vem selecionada; se o horário dela não estiver na grade
    (ex.: 18:15, reserva antiga), ele aparece como opção extra.
    **Requisito do Julio: o layout não pode quebrar no celular.**

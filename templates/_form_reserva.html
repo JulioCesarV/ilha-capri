@@ -26,7 +26,7 @@
     {% endif %}
 
     <div>
-        <label for="data" class="block mb-1 text-base font-semibold text-slate-700">Dia</label>
+        <label for="data" class="block mb-1 text-base font-semibold text-slate-700">Dia <span class="font-normal text-slate-600">(toque para escolher)</span></label>
         <input type="date" id="data" name="data" value="{{ data_valor or '' }}"
             {% if data_min %}min="{{ data_min }}"{% endif %}
             onchange="avisarDomingo(this)"

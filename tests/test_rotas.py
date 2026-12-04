@@ -113,3 +113,13 @@ def test_cadastro_com_erro_volta_preenchido_sem_senha(monkeypatch):
     assert '<option value="305" selected>' in html
     assert "segredo123" not in html
     assert "Não foi possível criar a conta" in html
+
+
+def test_reserva_com_erro_nao_apaga_o_que_foi_escolhido(monkeypatch):
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: True)  # horário ocupado
+    resp = index.app.test_client().post("/reservar", data={"data": "2099-12-14", "inicio": "18:00", "fim": "22:00"})
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "já está ocupado" in html
+    assert 'value="2099-12-14"' in html and '<option value="18:00" selected>' in html

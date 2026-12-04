@@ -334,6 +334,13 @@ def login():
             flash("❌ E-mail ou senha incorretos.")
     return render_template('login.html')
 
+def tela_reserva(user, form=None):
+    """Tela de nova reserva. Em caso de erro, `form` traz o que a pessoa já
+    tinha escolhido, para ela não precisar preencher tudo de novo."""
+    return render_template('reservar.html', user=user, unidades=UNIDADES, form=form,
+                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
+                           hoje_iso=hoje().isoformat())
+
 @app.route('/reservar', methods=['GET', 'POST'])
 def reservar():
     user = g.user
@@ -348,24 +355,24 @@ def reservar():
                                       request.form.get('fim'), hoje())
         if erro:
             flash(erro)
-            return redirect(url_for('reservar'))
+            return tela_reserva(user, form=request.form)
         data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
         unidade = unidade_da_reserva(user, request.form.get('unidade'))
         if not unidade:
             flash(mensagem_unidade_invalida(user))
-            return redirect(url_for('reservar'))
+            return tela_reserva(user, form=request.form)
 
         # REGRA DE 15 DIAS ENTRE SÁBADOS (Admins estão isentos)
         if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
             passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data)
             if not passou_regra:
                 flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
-                return redirect(url_for('reservar'))
+                return tela_reserva(user, form=request.form)
 
         if verificar_conflito(data, inicio_str, fim_str):
             flash("⚠️ Erro: Este horário já está ocupado.")
-            return redirect(url_for('reservar'))
+            return tela_reserva(user, form=request.form)
 
         try:
             db = get_supabase()
@@ -376,12 +383,10 @@ def reservar():
         except Exception as e:
             app.logger.error(f"Erro ao salvar reserva: {e}")
             flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
-            return redirect(url_for('reservar'))
+            return tela_reserva(user, form=request.form)
         flash("✅ Reserva realizada!")
         return redirect(url_for('index'))
-    return render_template('reservar.html', user=user, unidades=UNIDADES,
-                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
-                           hoje_iso=hoje().isoformat())
+    return tela_reserva(user)
 
 @app.route('/editar/<id>', methods=['GET', 'POST'])
 def editar(id):

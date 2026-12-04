@@ -10,7 +10,12 @@
         input[type="date"] {
             appearance: none;
             -webkit-appearance: none;
+            display: block;
             min-width: 0;
+        }
+        /* iPhone centraliza a data por padrão; alinha à esquerda como os outros campos */
+        input[type="date"]::-webkit-date-and-time-value {
+            text-align: left;
         }
     </style>
 </head>

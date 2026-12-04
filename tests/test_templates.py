@@ -138,3 +138,17 @@ def test_sem_textos_minusculos():
 def test_cadastro_confere_senhas_no_navegador():
     html = renderizar("signup.html", unidades=index.UNIDADES)
     assert 'id="aviso-senha"' in html and "As senhas não são iguais." in html
+
+
+def test_campo_de_data_orienta_no_iphone():
+    html = renderizar("reservar.html", user={"is_admin": False, "unit_number": "101"}, **CTX)
+    assert "toque para escolher" in html.lower()
+    assert "::-webkit-date-and-time-value" in html and "text-align: left" in html
+
+
+def test_nova_reserva_volta_com_escolhas():
+    html = renderizar("reservar.html", user={"is_admin": True, "unit_number": "407"},
+                      form={"data": "2026-12-12", "inicio": "18:00", "fim": "22:00", "unidade": "101"}, **CTX)
+    assert 'value="2026-12-12"' in html
+    assert '<option value="18:00" selected>' in html and '<option value="22:00" selected>' in html
+    assert '<option value="101" selected>' in html
