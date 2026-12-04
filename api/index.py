@@ -1,6 +1,6 @@
 import os
-from flask import Flask, render_template, request, redirect, url_for, flash, session
-from supabase import create_client, Client
+from flask import Flask, render_template, request, redirect, url_for, flash, session, g
+from supabase import create_client, ClientOptions
 from datetime import datetime, date, timezone
 from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
@@ -118,31 +118,70 @@ def mensagem_erro_cadastro(erro):
 def get_supabase():
     """Cria um cliente Supabase novo por request, autenticado com o JWT
     do usuário logado (se houver). Isso faz o RLS funcionar corretamente."""
-    client = create_client(SUPABASE_URL, SUPABASE_KEY)
+    # Sem renovação automática em segundo plano nem sessão guardada no cliente:
+    # no servidor cada request cria seu cliente; a renovação é feita em
+    # resolver_usuario_auth().
+    client = create_client(SUPABASE_URL, SUPABASE_KEY,
+                           options=ClientOptions(auto_refresh_token=False, persist_session=False))
     token = session.get('supabase_token')
     if token:
         try:
             client.postgrest.auth(token)
         except Exception:
-            # Token inválido/expirado — segue como anon; o get_logged_user
+            # Token inválido/expirado — segue como anon; o carregar_usuario
             # vai retornar None e a rota redireciona pro login.
             pass
     return client
 
-def get_logged_user():
-    token = session.get('supabase_token')
+def resolver_usuario_auth(auth, sessao):
+    """Descobre o id do usuário pelo token da sessão, renovando o login com o
+    refresh_token quando o token de acesso expirou (dura ~1h).
+    Retorna (user_id, expirou). Atualiza `sessao` com os tokens novos."""
+    token = sessao.get('supabase_token')
     if not token:
-        return None
+        return None, False
     try:
-        db = get_supabase()
-        user_res = db.auth.get_user(token)
-        if not user_res.user:
-            return None
-        profile = db.table('profiles').select('*').eq('id', user_res.user.id).maybe_single().execute()
-        return profile.data
+        res = auth.get_user(token)
+        if res and res.user:
+            return res.user.id, False
+    except Exception:
+        pass  # token expirado/inválido: tenta renovar
+    refresh = sessao.get('refresh_token')
+    if refresh:
+        try:
+            novo = auth.refresh_session(refresh)
+            if novo and novo.session and novo.user:
+                # o refresh token do Supabase é rotativo: guardar os dois
+                sessao['supabase_token'] = novo.session.access_token
+                sessao['refresh_token'] = novo.session.refresh_token
+                return novo.user.id, False
+        except Exception as e:
+            app.logger.info(f"Renovação de sessão falhou: {e}")
+    return None, True
+
+@app.before_request
+def carregar_usuario():
+    g.user = None
+    if not session.get('supabase_token'):
+        return
+    user_id, expirou = resolver_usuario_auth(get_supabase().auth, session)
+    if expirou:
+        session.clear()
+        flash("⚠️ Sua sessão expirou. Entre novamente.")
+        return
+    if not user_id:
+        return
+    try:
+        # cliente criado depois da renovação, para usar o token novo
+        profile = get_supabase().table('profiles').select('*').eq('id', user_id).maybe_single().execute()
+        g.user = profile.data if profile else None
     except Exception as e:
-        app.logger.error(f"Erro em get_logged_user: {e}")
-        return None
+        app.logger.error(f"Erro ao carregar perfil: {e}")
+        g.user = None
+
+@app.context_processor
+def injetar_usuario():
+    return {"usuario_logado": g.get('user')}
 
 def verificar_conflito(data, inicio, fim, reserva_id=None):
     db = get_supabase()
@@ -181,7 +220,7 @@ def validar_sabado_15_dias(unit_number, data_escolhida_str, reserva_id_atual=Non
 
 @app.route('/')
 def index():
-    user = get_logged_user()
+    user = g.user
     hoje_str = hoje().isoformat()
 
     db = get_supabase()
@@ -244,6 +283,7 @@ def login():
                 "password": request.form.get('password')
             })
             session['supabase_token'] = res.session.access_token
+            session['refresh_token'] = res.session.refresh_token
             return redirect(url_for('index'))
         except Exception as e:
             app.logger.error(f"Erro em login: {e}")
@@ -252,7 +292,7 @@ def login():
 
 @app.route('/reservar', methods=['GET', 'POST'])
 def reservar():
-    user = get_logged_user()
+    user = g.user
     if not user: return redirect(url_for('login'))
 
     if user.get('is_blocked'):
@@ -299,7 +339,7 @@ def reservar():
 
 @app.route('/editar/<id>', methods=['GET', 'POST'])
 def editar(id):
-    user = get_logged_user()
+    user = g.user
     db = get_supabase()
 
     try:
@@ -359,7 +399,7 @@ def editar(id):
 
 @app.route('/delete/<id>', methods=['POST'])
 def delete(id):
-    user = get_logged_user()
+    user = g.user
     if not user:
         return redirect(url_for('login'))
 
@@ -386,7 +426,7 @@ def delete(id):
 
 @app.route('/admin/usuarios')
 def admin_usuarios():
-    user = get_logged_user()
+    user = g.user
     if not user or not user['is_admin']:
         return redirect(url_for('index'))
 
@@ -421,7 +461,7 @@ def admin_usuarios():
 
 @app.route('/admin/usuario/toggle_block/<id>', methods=['POST'])
 def toggle_block(id):
-    user = get_logged_user()
+    user = g.user
     if not user or not user['is_admin']: return redirect(url_for('index'))
     db = get_supabase()
     target = db.table('profiles').select('is_blocked').eq('id', id).single().execute()
@@ -431,7 +471,7 @@ def toggle_block(id):
 
 @app.route('/admin/usuario/editar/<id>', methods=['GET', 'POST'])
 def admin_editar_usuario(id):
-    user = get_logged_user()
+    user = g.user
     if not user or not user['is_admin']: return redirect(url_for('index'))
     db = get_supabase()
     if request.method == 'POST':
@@ -459,7 +499,7 @@ def admin_editar_usuario(id):
 
 @app.route('/admin/usuario/delete/<id>', methods=['POST'])
 def admin_delete_usuario(id):
-    user = get_logged_user()
+    user = g.user
     if user and user['is_admin']:
         db = get_supabase()
         db.table('profiles').delete().eq('id', id).execute()
