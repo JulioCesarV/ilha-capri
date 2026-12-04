@@ -40,6 +40,7 @@ ilha-capri/
 ├── api/
 │   └── index.py        # Backend Flask (rotas + lógica)
 ├── templates/          # Templates HTML (Jinja2)
+│   ├── _form_reserva.html  # formulário compartilhado (nova reserva / editar)
 │   ├── admin_edit_user.html
 │   ├── base.html
 │   ├── editar.html
@@ -63,7 +64,9 @@ ilha-capri/
 
 ### Reservas
 
-- **Horário permitido**: 08:00 às 22:00
+- **Horário permitido**: 08:00 às 22:00 (no formulário, escolhido em lista de
+  meia em meia hora; o servidor aceita qualquer horário válido, para não
+  quebrar reservas antigas como 18:15)
 - **Dias permitidos**: segunda a sábado (domingos bloqueados para limpeza)
 - **Conflito de horário**: sistema impede duas reservas no mesmo intervalo
 - **Regra dos 15 dias (sábados)**: cada unidade pode reservar apenas **um sábado** a cada 15 dias. Reservas em dias de semana não têm essa restrição. (A regra é por unidade, não por conta — evita burla com múltiplas contas.)
@@ -170,6 +173,7 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 | #3 | Regra dos 15 dias por unidade + rotas admin POST + proteção admin auto-rebaixar + WhatsApp vazio + logging |
 | #4 | Regra dos 15 dias só entre sábados + edição/deleção apenas pelo dono/admin + robustez com IDs inválidos |
 | #5 | Atualização do rodapé (footer) com contato de suporte para problemas de acesso e ajustes de legibilidade |
+| (a definir) | Interface mais legível (texto maior, botões com texto, horário por lista, datas com dia da semana, mensagens coloridas) + pendências pequenas |
 | #7 | Fuso de Brasília, hora digitada, renovação de login, unidade por lista, admin reserva para qualquer unidade, testes automatizados |
 
 ### Bugs corrigidos (referência)
@@ -191,6 +195,12 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 - Unidade em texto livre permitia burlar a regra dos 15 dias ("101" ≠ "Apto 101")
 - `toggle_block` e edição de morador quebravam com id inválido
 - Erro de cadastro aparecia em inglês
+- Calendário permitia datas passadas; domingo só era recusado depois de enviar
+- Mensagens de sucesso e erro tinham a mesma cor
+- Senhas diferentes no cadastro só eram detectadas no servidor, e o formulário se apagava em caso de erro
+- "Total de usos" contava a reserva de hoje (e contava por conta, não por unidade)
+- Cancelar reserva podia dar erro 500 se o banco falhasse
+- Morador sem unidade recebia "Selecione uma unidade válida" sem ter o campo
 
 ---
 
@@ -210,20 +220,20 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 
 ### 🟡 Média prioridade
 
-- Contagem "total de usos" no painel admin inclui reservas de hoje
-- `<input type="date">` sem atributo `min` (permite selecionar datas passadas no front)
-- Todas as mensagens `flash` usam o mesmo estilo visual (sem diferenciação
-  entre sucesso/erro)
-- Frontend não valida senhas iguais no signup (backend valida)
+- **Renovação de login perdida**: se a página fechar no meio de uma
+  renovação de login, o próximo acesso pede login de novo (efeito do
+  refresh token rotativo do Supabase; só incomoda, não expõe dados)
 
 ### 🟢 Baixa prioridade / arquitetura
 
-- **Sem CSRF protection**: formulários POST não têm token CSRF
-  (mitigado por sessão isolada + validações de backend, mas ideal adicionar Flask-WTF)
+- **CSRF**: formulários POST não têm token CSRF, mas o cookie de sessão é
+  `SameSite=Lax` (não vai em POST vindo de outro site), o que cobre o
+  ataque comum. Flask-WTF é opcional.
 - **Testes automatizados**: cobrem regras puras e algumas rotas (sem banco); fluxos com Supabase ainda são testados manualmente
 - **Sem error handler global** (`@app.errorhandler`)
 - **Logging estruturado**: hoje usa `app.logger.error` simples
-- **Rodar com gunicorn em produção** (hoje usa `app.run()`)
+- **Chamadas extras ao Supabase**: cada página valida o login (1–2 chamadas);
+  irrelevante na escala do condomínio
 
 ---
 
@@ -331,16 +341,15 @@ mantenedor do projeto: [@JulioCesarV](https://github.com/JulioCesarV).
 
 ### Curto prazo (quando houver tempo)
 
-1. **Adicionar CSRF protection** com Flask-WTF — proteção contra ataques
-   CSRF em formulários POST
+1. **Funcionalidades combinadas para avaliar** — "Minhas reservas" em
+   destaque, botão "Avisar no WhatsApp" após reservar, resumo do mês
+   para o síndico
 2. **Impedir contas duplicadas por unidade** — decidir com o síndico se
    passa a ser 1 conta por unidade (bloqueio no signup + aviso aos moradores)
 3. **Unificar e-mail entre `profiles` e `auth.users`** — decidir se o
    e-mail é editável pelo admin e sincronizar os dois lados
-4. **`<input type="date">` com `min`** — impedir seleção de datas passadas
-   no frontend
-5. **Diferenciar visualmente `flash` de sucesso/erro** — cores diferentes
-   no `base.html`
+4. **Observar moradores idosos usando o sistema** — 10 minutos vendo onde
+   hesitam valem mais que palpites para a próxima rodada de interface
 
 ### Médio prazo
 
@@ -349,7 +358,7 @@ mantenedor do projeto: [@JulioCesarV](https://github.com/JulioCesarV).
 7. **Ampliar testes automatizados** — fluxos com banco (login, reserva, delete)
 8. **Painel de admin com relatórios** — reservas do mês, unidades mais
    ativas, inadimplentes
-9. **Rodar com gunicorn em produção** — em vez do servidor de dev do Flask
+9. **Token CSRF (Flask-WTF)** — reforço opcional; `SameSite=Lax` já cobre o caso comum
 
 ### Longo prazo
 

@@ -8,10 +8,11 @@ Este é um sistema web minimalista e funcional desenvolvido para a gestão de re
 
 ### 👤 Para os Condôminos
 - **Cadastro Simples:** Registro através de e-mail pessoal, nome, sobrenome, WhatsApp e unidade (escolhida de uma lista com as 32 unidades).
-- **Reserva Inteligente:** Calendário interativo para seleção de datas e horários.
+- **Reserva Inteligente:** Calendário que não aceita datas passadas e avisa na hora se a data for domingo; horários escolhidos numa lista de meia em meia hora (sem digitar).
 - **Regras Automáticas:** O sistema impede reservas aos domingos e fora do horário permitido (08h às 22h - Lei do Silêncio).
-- **Meus Agendamentos:** Possibilidade de editar ou excluir suas próprias reservas.
-- **Dashboard Público:** Visualização em tempo real das datas ocupadas e horários.
+- **Meus Agendamentos:** Botões "Editar" e "Cancelar" nas próprias reservas.
+- **Dashboard Público:** Visualização em tempo real das datas ocupadas e horários, com o dia da semana (ex.: "Sábado, 13/12").
+- **Fácil de ler:** Letras grandes, botões com texto e mensagens verdes (sucesso) ou vermelhas (erro), pensando também nos moradores mais idosos.
 
 ### 🔐 Para o Administrador
 - **Painel de Controle:** Visualização de todos os moradores cadastrados.
