@@ -178,7 +178,7 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 | #3 | Regra dos 15 dias por unidade + rotas admin POST + proteção admin auto-rebaixar + WhatsApp vazio + logging |
 | #4 | Regra dos 15 dias só entre sábados + edição/deleção apenas pelo dono/admin + robustez com IDs inválidos |
 | #5 | Atualização do rodapé (footer) com contato de suporte para problemas de acesso e ajustes de legibilidade |
-| (a definir) | "Minhas reservas" no topo, botão "Avisar no WhatsApp" após reservar e "Resumo do mês" para o admin |
+| #9 | "Minhas reservas" no topo, botão "Avisar no WhatsApp" após reservar e "Resumo do mês" para o admin |
 | #8 | Interface mais legível (texto maior, botões com texto, horário por lista, datas com dia da semana, mensagens coloridas) + pendências pequenas |
 | #7 | Fuso de Brasília, hora digitada, renovação de login, unidade por lista, admin reserva para qualquer unidade, testes automatizados |
 
