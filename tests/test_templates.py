@@ -38,3 +38,19 @@ def test_editar_admin_preserva_unidade_legada_da_reserva():
     r = {"reservation_date": "2026-12-05", "start_time": "10:00:00", "end_time": "12:00:00", "unit_number": "101A"}
     html = renderizar("editar.html", r=r, user={"is_admin": True, "unit_number": "407"}, unidades=index.UNIDADES)
     assert '<option value="101A" selected>' in html
+
+
+def test_mensagens_de_sucesso_verde_e_erro_vermelho():
+    from flask import flash
+    with index.app.test_request_context():
+        flash("✅ Reserva realizada!")
+        flash("⚠️ Erro: x")
+        html = index.app.jinja_env.get_template("login.html").render()
+    verde = html.index("bg-green-")
+    vermelho = html.index("bg-red-")
+    assert verde < html.index("Reserva realizada") < vermelho < html.index("Erro: x")
+
+
+def test_base_sem_js_de_digitar_hora_e_com_aviso_de_domingo():
+    html = renderizar("login.html")
+    assert "formatTime" not in html and "avisarDomingo" in html

@@ -9,16 +9,18 @@
     <style>
         input[type="date"] {
             appearance: none;
+            -webkit-appearance: none;
+            min-width: 0;
         }
     </style>
 </head>
 
-<body class="bg-slate-50 text-slate-900 font-sans">
-    <nav class="bg-blue-900 text-white p-4 shadow-lg sticky top-0 z-50">
-        <div class="max-w-md mx-auto flex justify-between items-center text-sm">
-            <a href="/" class="font-bold tracking-tight uppercase">Ilha de Capri</a>
+<body class="bg-slate-50 text-slate-900 font-sans text-base">
+    <nav class="bg-blue-900 text-white px-4 py-3 shadow-lg sticky top-0 z-50">
+        <div class="max-w-md mx-auto flex justify-between items-center">
+            <a href="/" class="font-bold tracking-tight uppercase text-lg">Ilha de Capri</a>
             {% if usuario_logado %}
-            <a href="/logout" class="bg-blue-800 px-4 py-1.5 rounded-full border border-blue-700 font-bold">Sair</a>
+            <a href="/logout" class="bg-blue-800 px-5 py-2 rounded-full border border-blue-600 font-bold text-base">Sair</a>
             {% endif %}
         </div>
     </nav>
@@ -27,9 +29,15 @@
         {% with messages = get_flashed_messages() %}
           {% if messages %}
             {% for m in messages %}
-              <div class="bg-amber-100 border-l-4 border-amber-500 p-3 text-sm mb-4 rounded-r-lg font-bold">
+              {% if m.startswith('✅') %}
+              <div role="status" class="bg-green-100 border-l-4 border-green-600 text-green-900 p-4 text-base mb-4 rounded-r-lg font-bold">
                 {{m}}
               </div>
+              {% else %}
+              <div role="alert" class="bg-red-100 border-l-4 border-red-600 text-red-900 p-4 text-base mb-4 rounded-r-lg font-bold">
+                {{m}}
+              </div>
+              {% endif %}
             {% endfor %}
           {% endif %}
         {% endwith %}
@@ -38,50 +46,25 @@
 
         <!-- RODAPÉ DISCRETO -->
         <footer class="mt-12 mb-6 text-center">
-            <p class="text-xs text-slate-500 font-medium tracking-wide">
+            <p class="text-sm text-slate-600 font-medium tracking-wide">
                 Problemas para acessar ou reservar?<br>
-                Contatar <strong class="font-bold text-slate-700">Julio Cesar — Apto 407</strong>
+                Contatar <strong class="font-bold text-slate-800">Julio Cesar — Apto 407</strong>
             </p>
         </footer>
     </main>
 
-    <!-- SCRIPT DE HORA -->
     <script>
-        // Mesmas regras de normalizar_hora() no servidor (api/index.py):
-        // "18" -> "18:00", "9" -> "09:00", "930" -> "09:30", "9:30" -> "09:30"
-        function normalizarHora(texto) {
-            const t = (texto || '').trim();
-            let h, m;
-            if (t.includes(':')) {
-                const partes = t.split(':');
-                if (partes.length !== 2) return null;
-                h = partes[0]; m = partes[1] || '00';
-                if (!/^\d{1,2}$/.test(h) || !/^\d{2}$/.test(m)) return null;
-            } else if (/^\d{1,4}$/.test(t)) {
-                if (t.length <= 2) { h = t; m = '00'; }
-                else { h = t.slice(0, -2); m = t.slice(-2); }
-            } else {
-                return null;
-            }
-            const hora = Number(h), minuto = Number(m);
-            if (hora > 23 || minuto > 59) return null;
-            return String(hora).padStart(2, '0') + ':' + String(minuto).padStart(2, '0');
-        }
-
-        // Enquanto digita: só números e ":" (máx. 5 caracteres)
-        function formatTime(input) {
-            input.value = input.value.replace(/[^\d:]/g, '').slice(0, 5);
-        }
-
-        // Ao sair do campo: completa o formato ou avisa
-        function validateTime(input) {
-            if (!input.value.trim()) return;
-            const hora = normalizarHora(input.value);
-            if (hora) {
-                input.value = hora;
-            } else {
+        // Domingo é bloqueado (limpeza): avisa na hora, em vez de só depois de enviar
+        function avisarDomingo(input) {
+            const aviso = document.getElementById('aviso-data');
+            if (!aviso) return;
+            // meio-dia evita que o fuso horário mude o dia
+            const domingo = input.value && new Date(input.value + 'T12:00:00').getDay() === 0;
+            if (domingo) {
                 input.value = '';
-                alert('Horário inválido. Digite, por exemplo, 18:00');
+                aviso.classList.remove('hidden');
+            } else {
+                aviso.classList.add('hidden');
             }
         }
     </script>
