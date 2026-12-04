@@ -44,3 +44,23 @@ def test_bloquear_morador_inexistente_nao_quebra(monkeypatch):
 def test_editar_morador_inexistente_nao_quebra(monkeypatch):
     resp = _cliente_admin(monkeypatch).get("/admin/usuario/editar/nao-existe")
     assert resp.status_code == 302
+
+
+def test_salvar_morador_inexistente_avisa_e_nao_diz_atualizado(monkeypatch):
+    cliente = _cliente_admin(monkeypatch)
+    resp = cliente.post("/admin/usuario/editar/nao-existe", data={"unidade": "101", "nome": "X"})
+    assert resp.status_code == 302
+    with cliente.session_transaction() as s:
+        mensagens = [m for _, m in s.get("_flashes", [])]
+    assert any("Morador não encontrado" in m for m in mensagens)
+    assert not any("atualizado" in m for m in mensagens)
+
+
+def test_salvar_morador_com_id_invalido_nao_quebra(monkeypatch):
+    class DbComErro:
+        def table(self, nome):
+            raise RuntimeError("22P02 invalid input syntax for type uuid")
+    cliente = _cliente_admin(monkeypatch)
+    monkeypatch.setattr(index, "get_supabase", lambda: DbComErro())
+    resp = cliente.post("/admin/usuario/editar/xyz", data={"unidade": "101"})
+    assert resp.status_code == 302

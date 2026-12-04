@@ -126,3 +126,8 @@ def test_ignora_dias_de_semana_e_a_propria_reserva():
 
 def test_reserva_excluida_nao_conta():
     assert index.sabado_em_conflito(SAB, []) is None
+
+
+@pytest.mark.parametrize("entrada", ["²", "١٨", "1²:00", "١٨:٠٠"])
+def test_digitos_nao_ascii_sao_recusados_sem_erro(entrada):
+    assert index.normalizar_hora(entrada) is None

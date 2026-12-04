@@ -1,6 +1,7 @@
 import os
 from flask import Flask, render_template, request, redirect, url_for, flash, session, g
 from supabase import create_client, ClientOptions
+from supabase_auth.errors import AuthApiError, AuthInvalidJwtError, AuthSessionMissingError
 from datetime import datetime, date, timezone
 from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
@@ -12,6 +13,10 @@ app = Flask(__name__, template_folder='../templates')
 app.secret_key = os.environ.get('FLASK_SECRET_KEY')
 if not app.secret_key:
     raise RuntimeError("FLASK_SECRET_KEY não definida. Configure no .env (local) ou nas Environment Variables (Vercel).")
+
+# Cookie de sessão: não enviado em POST vindo de outros sites; só via HTTPS na Vercel
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = bool(os.environ.get('VERCEL'))
 
 SUPABASE_URL = os.environ.get('SUPABASE_URL')
 SUPABASE_KEY = os.environ.get('SUPABASE_KEY')
@@ -33,6 +38,8 @@ def normalizar_hora(texto):
     if texto is None:
         return None
     t = texto.strip()
+    if not t.isascii():  # "²" ou "١٨" passam em isdigit() mas não são horas
+        return None
     if ':' in t:
         partes = t.split(':')
         if len(partes) != 2:
@@ -133,6 +140,10 @@ def get_supabase():
             pass
     return client
 
+# Erros que significam "login inválido/expirado". Qualquer outro (rede,
+# Supabase fora do ar, limite de requisições) NÃO desloga o morador.
+ERROS_DE_LOGIN = (AuthApiError, AuthInvalidJwtError, AuthSessionMissingError)
+
 def resolver_usuario_auth(auth, sessao):
     """Descobre o id do usuário pelo token da sessão, renovando o login com o
     refresh_token quando o token de acesso expirou (dura ~1h).
@@ -144,8 +155,11 @@ def resolver_usuario_auth(auth, sessao):
         res = auth.get_user(token)
         if res and res.user:
             return res.user.id, False
-    except Exception:
+    except ERROS_DE_LOGIN:
         pass  # token expirado/inválido: tenta renovar
+    except Exception as e:
+        app.logger.error(f"Supabase indisponível ao validar login: {e}")
+        return None, False
     refresh = sessao.get('refresh_token')
     if refresh:
         try:
@@ -155,8 +169,11 @@ def resolver_usuario_auth(auth, sessao):
                 sessao['supabase_token'] = novo.session.access_token
                 sessao['refresh_token'] = novo.session.refresh_token
                 return novo.user.id, False
+        except ERROS_DE_LOGIN as e:
+            app.logger.info(f"Renovação de sessão recusada: {e}")
         except Exception as e:
-            app.logger.info(f"Renovação de sessão falhou: {e}")
+            app.logger.error(f"Supabase indisponível ao renovar login: {e}")
+            return None, False
     return None, True
 
 @app.before_request
@@ -485,8 +502,14 @@ def admin_editar_usuario(id):
         if str(id) == str(user['id']) and request.form.get('is_admin') != '1':
             flash("⚠️ Você não pode remover seu próprio acesso de administrador.")
             return redirect(url_for('admin_editar_usuario', id=id))
-        atual = db.table('profiles').select('unit_number').eq('id', id).maybe_single().execute()
-        unidade_atual = atual.data['unit_number'] if atual and atual.data else None
+        try:
+            atual = db.table('profiles').select('unit_number').eq('id', id).maybe_single().execute()
+        except Exception:
+            atual = None
+        if not atual or not atual.data:
+            flash("⚠️ Morador não encontrado.")
+            return redirect(url_for('admin_usuarios'))
+        unidade_atual = atual.data['unit_number']
         unidade = request.form.get('unidade')
         if not unidade_permitida(unidade, extras=(unidade_atual,)):
             flash("⚠️ Selecione uma unidade válida.")
@@ -511,6 +534,13 @@ def admin_editar_usuario(id):
 
 @app.route('/logout')
 def logout():
+    # Encerra o login também no Supabase (invalida o refresh token)
+    token = session.get('supabase_token')
+    if token:
+        try:
+            get_supabase().auth.admin.sign_out(token, 'local')
+        except Exception as e:
+            app.logger.info(f"Falha ao encerrar sessão no Supabase: {e}")
     session.clear()
     return redirect(url_for('index'))
 
