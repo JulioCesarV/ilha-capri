@@ -26,6 +26,63 @@ def hoje(agora_utc=None):
     agora_utc = agora_utc or datetime.now(timezone.utc)
     return agora_utc.astimezone(FUSO).date()
 
+# --- HORA E VALIDAÇÃO DE RESERVA ---
+def normalizar_hora(texto):
+    """Aceita "18", "9", "930", "0930", "9:30", "18:" e devolve "HH:MM".
+    Retorna None se não for um horário válido."""
+    if texto is None:
+        return None
+    t = texto.strip()
+    if ':' in t:
+        partes = t.split(':')
+        if len(partes) != 2:
+            return None
+        h, m = partes[0], partes[1] or '00'
+        if not (h.isdigit() and 1 <= len(h) <= 2 and m.isdigit() and len(m) == 2):
+            return None
+    elif t.isdigit() and 1 <= len(t) <= 4:
+        if len(t) <= 2:
+            h, m = t, '00'
+        else:
+            h, m = t[:-2], t[-2:]
+    else:
+        return None
+    hora, minuto = int(h), int(m)
+    if hora > 23 or minuto > 59:
+        return None
+    return f"{hora:02d}:{minuto:02d}"
+
+HORA_ABERTURA = '08:00'
+HORA_FECHAMENTO = '22:00'
+
+def validar_reserva(data_str, inicio_str, fim_str, hoje_ref):
+    """Valida data e horários de uma reserva. Retorna (dados, None) com os
+    valores normalizados ou (None, mensagem de erro)."""
+    try:
+        data_obj = datetime.strptime((data_str or '').strip(), '%Y-%m-%d').date()
+    except ValueError:
+        return None, "⚠️ Erro: Data inválida."
+
+    inicio = normalizar_hora(inicio_str)
+    fim = normalizar_hora(fim_str)
+    if not inicio or not fim:
+        return None, "⚠️ Erro: Horário inválido. Use o formato HH:MM (ex: 18:00)."
+
+    # "HH:MM" com zero à esquerda compara corretamente como texto
+    if inicio < HORA_ABERTURA or fim > HORA_FECHAMENTO:
+        return None, "⚠️ Erro: Horário permitido apenas das 08:00 às 22:00."
+
+    if data_obj.weekday() == 6:
+        return None, "⚠️ Erro: Não são permitidas reservas aos domingos."
+
+    if fim <= inicio:
+        return None, "⚠️ Erro: O horário final deve ser depois do horário inicial."
+
+    if data_obj < hoje_ref:
+        return None, "⚠️ Erro: Não é possível reservar para datas passadas."
+
+    return {"data": data_obj.isoformat(), "data_obj": data_obj, "inicio": inicio, "fim": fim}, None
+
 # --- CLIENTE SUPABASE ISOLADO POR REQUEST ---
 # Não usamos mais um cliente global, pois o SDK do Supabase guarda a sessão
 # do último login dentro do cliente, causando vazamento de sessão entre
@@ -170,40 +227,19 @@ def reservar():
         return redirect(url_for('index'))
 
     if request.method == 'POST':
-        data = request.form.get('data')
-        inicio_str = request.form.get('inicio')
-        fim_str = request.form.get('fim')
+        dados, erro = validar_reserva(request.form.get('data'), request.form.get('inicio'),
+                                      request.form.get('fim'), hoje())
+        if erro:
+            flash(erro)
+            return redirect(url_for('reservar'))
+        data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
         # REGRA DE 15 DIAS ENTRE SÁBADOS (Admins estão isentos)
-        if not user['is_admin']:
-            dt_nova = datetime.strptime(data, '%Y-%m-%d')
-            if dt_nova.weekday() == 5:  # 5 = sábado
-                passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data)
-                if not passou_regra:
-                    flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
-                    return redirect(url_for('reservar'))
-
-        form_inicio = datetime.strptime(inicio_str, '%H:%M').time()
-        form_fim = datetime.strptime(fim_str, '%H:%M').time()
-        limite_inicio = datetime.strptime('08:00', '%H:%M').time()
-        limite_fim = datetime.strptime('22:00', '%H:%M').time()
-
-        if form_inicio < limite_inicio or form_fim > limite_fim:
-            flash("⚠️ Erro: Horário permitido apenas das 08:00 às 22:00.")
-            return redirect(url_for('reservar'))
-
-        dt = datetime.strptime(data, '%Y-%m-%d')
-        if dt.weekday() == 6:
-            flash("⚠️ Erro: Não são permitidas reservas aos domingos.")
-            return redirect(url_for('reservar'))
-
-        if form_fim <= form_inicio:
-            flash("⚠️ Erro: O horário final deve ser depois do horário inicial.")
-            return redirect(url_for('reservar'))
-
-        if dt.date() < hoje():
-            flash("⚠️ Erro: Não é possível reservar para datas passadas.")
-            return redirect(url_for('reservar'))
+        if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
+            passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data)
+            if not passou_regra:
+                flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
+                return redirect(url_for('reservar'))
 
         if verificar_conflito(data, inicio_str, fim_str):
             flash("⚠️ Erro: Este horário já está ocupado.")
@@ -242,40 +278,19 @@ def editar(id):
         return redirect(url_for('index'))
 
     if request.method == 'POST':
-        data = request.form.get('data')
-        inicio_str = request.form.get('inicio')
-        fim_str = request.form.get('fim')
-
-        # REGRA DE 15 DIAS ENTRE SÁBADOS NA EDIÇÃO
-        if not user['is_admin']:
-            dt_nova = datetime.strptime(data, '%Y-%m-%d')
-            if dt_nova.weekday() == 5:  # 5 = sábado
-                passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data, id)
-                if not passou_regra:
-                    flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
-                    return redirect(url_for('editar', id=id))
-
-        form_inicio = datetime.strptime(inicio_str, '%H:%M').time()
-        form_fim = datetime.strptime(fim_str, '%H:%M').time()
-        limite_inicio = datetime.strptime('08:00', '%H:%M').time()
-        limite_fim = datetime.strptime('22:00', '%H:%M').time()
-
-        if form_inicio < limite_inicio or form_fim > limite_fim:
-            flash("⚠️ Erro: Horário permitido apenas das 08:00 às 22:00.")
+        dados, erro = validar_reserva(request.form.get('data'), request.form.get('inicio'),
+                                      request.form.get('fim'), hoje())
+        if erro:
+            flash(erro)
             return redirect(url_for('editar', id=id))
+        data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
-        dt = datetime.strptime(data, '%Y-%m-%d')
-        if dt.weekday() == 6:
-            flash("⚠️ Erro: Não são permitidas reservas aos domingos.")
-            return redirect(url_for('editar', id=id))
-
-        if form_fim <= form_inicio:
-            flash("⚠️ Erro: O horário final deve ser depois do horário inicial.")
-            return redirect(url_for('editar', id=id))
-
-        if dt.date() < hoje():
-            flash("⚠️ Erro: Não é possível reservar para datas passadas.")
-            return redirect(url_for('editar', id=id))
+        # REGRA DE 15 DIAS ENTRE SÁBADOS NA EDIÇÃO (Admins estão isentos)
+        if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
+            passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data, id)
+            if not passou_regra:
+                flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
+                return redirect(url_for('editar', id=id))
 
         if verificar_conflito(data, inicio_str, fim_str, id):
             flash("⚠️ Erro: Conflito de horário.")
