@@ -31,6 +31,26 @@ def hoje(agora_utc=None):
     agora_utc = agora_utc or datetime.now(timezone.utc)
     return agora_utc.astimezone(FUSO).date()
 
+# --- DATAS E HORÁRIOS PARA A TELA ---
+DIAS_SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
+
+def data_por_extenso(d):
+    """date(2026, 12, 12) -> "Sábado, 12/12" (sem depender do locale do servidor)."""
+    return f"{DIAS_SEMANA[d.weekday()]}, {d.strftime('%d/%m')}"
+
+def _grade(inicio_min, fim_min):
+    return [f"{m // 60:02d}:{m % 60:02d}" for m in range(inicio_min, fim_min + 1, 30)]
+
+# Opções do formulário, de meia em meia hora (o servidor aceita qualquer horário válido)
+HORARIOS_INICIO = _grade(8 * 60, 21 * 60 + 30)
+HORARIOS_FIM = _grade(8 * 60 + 30, 22 * 60)
+
+def usos_anteriores(reservas, hoje_ref):
+    """Conta só reservas de dias anteriores a hoje. Retorna (total, data mais recente ou None)."""
+    datas = [datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() for r in reservas]
+    passadas = [d for d in datas if d < hoje_ref]
+    return len(passadas), (max(passadas) if passadas else None)
+
 # --- HORA E VALIDAÇÃO DE RESERVA ---
 def normalizar_hora(texto):
     """Aceita "18", "9", "930", "0930", "9:30", "18:" e devolve "HH:MM".
@@ -109,6 +129,11 @@ def unidade_da_reserva(user, unidade_form, unidade_atual=None):
     if unidade_permitida(unidade_form, extras=(user.get('unit_number'), unidade_atual)):
         return unidade_form
     return None
+
+def mensagem_unidade_invalida(user):
+    if not user.get('is_admin') and not user.get('unit_number'):
+        return "⚠️ Seu cadastro está sem unidade. Fale com o síndico."
+    return "⚠️ Selecione uma unidade válida."
 
 def mensagem_erro_cadastro(erro):
     texto = str(erro).lower()
@@ -249,7 +274,7 @@ def index():
 
     for r in res.data:
         dt_obj = datetime.strptime(r['reservation_date'], '%Y-%m-%d')
-        r['display_date'] = dt_obj.strftime('%d/%m/%y')
+        r['display_date'] = data_por_extenso(dt_obj.date())
         r['display_start'] = r['start_time'][:5]
         r['display_end'] = r['end_time'][:5]
 
@@ -288,6 +313,8 @@ def signup():
         except Exception as e:
             app.logger.error(f"Erro em signup: {e}")
             flash(mensagem_erro_cadastro(e))
+            # volta com o formulário preenchido (as senhas nunca são devolvidas)
+            return render_template('signup.html', unidades=UNIDADES, form=request.form)
     return render_template('signup.html', unidades=UNIDADES)
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -307,6 +334,13 @@ def login():
             flash("❌ E-mail ou senha incorretos.")
     return render_template('login.html')
 
+def tela_reserva(user, form=None):
+    """Tela de nova reserva. Em caso de erro, `form` traz o que a pessoa já
+    tinha escolhido, para ela não precisar preencher tudo de novo."""
+    return render_template('reservar.html', user=user, unidades=UNIDADES, form=form,
+                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
+                           hoje_iso=hoje().isoformat())
+
 @app.route('/reservar', methods=['GET', 'POST'])
 def reservar():
     user = g.user
@@ -321,24 +355,24 @@ def reservar():
                                       request.form.get('fim'), hoje())
         if erro:
             flash(erro)
-            return redirect(url_for('reservar'))
+            return tela_reserva(user, form=request.form)
         data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
         unidade = unidade_da_reserva(user, request.form.get('unidade'))
         if not unidade:
-            flash("⚠️ Selecione uma unidade válida.")
-            return redirect(url_for('reservar'))
+            flash(mensagem_unidade_invalida(user))
+            return tela_reserva(user, form=request.form)
 
         # REGRA DE 15 DIAS ENTRE SÁBADOS (Admins estão isentos)
         if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
             passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data)
             if not passou_regra:
                 flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
-                return redirect(url_for('reservar'))
+                return tela_reserva(user, form=request.form)
 
         if verificar_conflito(data, inicio_str, fim_str):
             flash("⚠️ Erro: Este horário já está ocupado.")
-            return redirect(url_for('reservar'))
+            return tela_reserva(user, form=request.form)
 
         try:
             db = get_supabase()
@@ -349,10 +383,16 @@ def reservar():
         except Exception as e:
             app.logger.error(f"Erro ao salvar reserva: {e}")
             flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
-            return redirect(url_for('reservar'))
+            return tela_reserva(user, form=request.form)
         flash("✅ Reserva realizada!")
         return redirect(url_for('index'))
-    return render_template('reservar.html', user=user, unidades=UNIDADES)
+    return tela_reserva(user)
+
+def tela_edicao(user, reserva, form=None):
+    """Tela de edição. Em caso de erro, `form` traz o que a pessoa tinha escolhido."""
+    return render_template('editar.html', r=reserva, user=user, unidades=UNIDADES, form=form,
+                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
+                           hoje_iso=hoje().isoformat())
 
 @app.route('/editar/<id>', methods=['GET', 'POST'])
 def editar(id):
@@ -382,24 +422,24 @@ def editar(id):
                                       request.form.get('fim'), hoje())
         if erro:
             flash(erro)
-            return redirect(url_for('editar', id=id))
+            return tela_edicao(user, res_data, form=request.form)
         data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
         unidade = unidade_da_reserva(user, request.form.get('unidade'), unidade_atual=res_data['unit_number'])
         if not unidade:
-            flash("⚠️ Selecione uma unidade válida.")
-            return redirect(url_for('editar', id=id))
+            flash(mensagem_unidade_invalida(user))
+            return tela_edicao(user, res_data, form=request.form)
 
         # REGRA DE 15 DIAS ENTRE SÁBADOS NA EDIÇÃO (Admins estão isentos)
         if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
             passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data, id)
             if not passou_regra:
                 flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
-                return redirect(url_for('editar', id=id))
+                return tela_edicao(user, res_data, form=request.form)
 
         if verificar_conflito(data, inicio_str, fim_str, id):
             flash("⚠️ Erro: Conflito de horário.")
-            return redirect(url_for('editar', id=id))
+            return tela_edicao(user, res_data, form=request.form)
 
         alteracoes = {"reservation_date": data, "start_time": inicio_str, "end_time": fim_str}
         if user['is_admin']:
@@ -409,10 +449,10 @@ def editar(id):
         except Exception as e:
             app.logger.error(f"Erro ao atualizar reserva: {e}")
             flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
-            return redirect(url_for('editar', id=id))
+            return tela_edicao(user, res_data, form=request.form)
         flash("✅ Atualizado com sucesso!")
         return redirect(url_for('index'))
-    return render_template('editar.html', r=res_data, user=user, unidades=UNIDADES)
+    return tela_edicao(user, res_data)
 
 @app.route('/delete/<id>', methods=['POST'])
 def delete(id):
@@ -437,8 +477,13 @@ def delete(id):
         flash("⚠️ Você não tem permissão para excluir esta reserva.")
         return redirect(url_for('index'))
 
-    db.table('reservations').delete().eq('id', id).execute()
-    flash("✅ Reserva removida.")
+    try:
+        db.table('reservations').delete().eq('id', id).execute()
+    except Exception as e:
+        app.logger.error(f"Erro ao cancelar reserva: {e}")
+        flash("⚠️ Não foi possível cancelar a reserva. Tente novamente.")
+        return redirect(url_for('index'))
+    flash("✅ Reserva cancelada.")
     return redirect(url_for('index'))
 
 @app.route('/admin/usuarios')
@@ -455,16 +500,11 @@ def admin_usuarios():
     data_hoje = hoje()
 
     for p in profiles:
-        user_res = [r for r in all_reservations if r['user_id'] == p['id']]
-        past_res = [r for r in user_res if datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() <= data_hoje]
-        p['total_uses'] = len(past_res)
-
-        if past_res:
-            past_res.sort(key=lambda x: x['reservation_date'], reverse=True)
-            last_date_obj = datetime.strptime(past_res[0]['reservation_date'], '%Y-%m-%d')
-            p['last_use'] = last_date_obj.strftime('%d/%m/%y')
-        else:
-            p['last_use'] = "Nenhuma"
+        # Por unidade: inclui reservas que o admin fez para a unidade
+        da_unidade = [r for r in all_reservations if p.get('unit_number') and r['unit_number'] == p['unit_number']]
+        total, ultima = usos_anteriores(da_unidade, data_hoje)
+        p['total_uses'] = total
+        p['last_use'] = data_por_extenso(ultima) if ultima else "Nenhuma"
 
         raw_phone = ''.join(filter(str.isdigit, p['whatsapp'] or ''))
         if not raw_phone:

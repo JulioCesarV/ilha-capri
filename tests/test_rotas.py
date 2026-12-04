@@ -64,3 +64,80 @@ def test_salvar_morador_com_id_invalido_nao_quebra(monkeypatch):
     monkeypatch.setattr(index, "get_supabase", lambda: DbComErro())
     resp = cliente.post("/admin/usuario/editar/xyz", data={"unidade": "101"})
     assert resp.status_code == 302
+
+
+def test_excluir_reserva_com_banco_falhando_nao_quebra(monkeypatch):
+    class Excluir(Consulta):
+        def delete(self, *a, **k):
+            raise RuntimeError("banco caiu")
+
+    class Db:
+        def table(self, nome):
+            return Excluir({"id": 1, "unit_number": "101", "user_id": "m1"})
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    cliente = index.app.test_client()
+    resp = cliente.post("/delete/1")
+    assert resp.status_code == 302
+    with cliente.session_transaction() as s:
+        mensagens = [m for _, m in s.get("_flashes", [])]
+    assert any("Não foi possível cancelar" in m for m in mensagens)
+
+
+def test_reservar_usa_hoje_de_brasilia(monkeypatch):
+    from datetime import date
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "hoje", lambda *a: date(2026, 12, 4))
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    html = index.app.test_client().get("/reservar").get_data(as_text=True)
+    assert 'min="2026-12-04"' in html
+
+
+def test_cadastro_com_erro_volta_preenchido_sem_senha(monkeypatch):
+    class Auth:
+        def sign_up(self, dados):
+            raise Exception("boom")
+
+    class Db:
+        auth = Auth()
+
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [])
+    html = index.app.test_client().post("/signup", data={
+        "nome": "Maria", "sobrenome": "Silva", "email": "maria@exemplo.com", "unidade": "305",
+        "whatsapp": "11999999999", "password": "segredo123", "confirm_password": "segredo123",
+    }).get_data(as_text=True)
+    assert 'value="Maria"' in html and 'value="maria@exemplo.com"' in html
+    assert '<option value="305" selected>' in html
+    assert "segredo123" not in html
+    assert "Não foi possível criar a conta" in html
+
+
+def test_reserva_com_erro_nao_apaga_o_que_foi_escolhido(monkeypatch):
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: True)  # horário ocupado
+    resp = index.app.test_client().post("/reservar", data={"data": "2099-12-14", "inicio": "18:00", "fim": "22:00"})
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "já está ocupado" in html
+    assert 'value="2099-12-14"' in html and '<option value="18:00" selected>' in html
+
+
+def test_edicao_com_erro_nao_apaga_o_que_foi_escolhido(monkeypatch):
+    reserva = {"id": 5, "user_id": "m1", "unit_number": "101", "reservation_date": "2099-12-12",
+               "start_time": "18:00:00", "end_time": "22:00:00"}
+
+    class Db:
+        def table(self, nome):
+            return Consulta(reserva)
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: True)
+    resp = index.app.test_client().post("/editar/5", data={"data": "2099-12-14", "inicio": "10:00", "fim": "12:00"})
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "Conflito de horário" in html
+    assert 'value="2099-12-14"' in html and '<option value="10:00" selected>' in html

@@ -1,23 +1,56 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+{% set f = form or {} %}
+{% set campo = "w-full h-14 px-4 bg-slate-50 border-2 border-slate-200 rounded-xl text-base focus:outline-none focus:border-blue-500" %}
+<div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
     <h2 class="text-2xl font-bold mb-6">Cadastro</h2>
-    <form method="POST" class="space-y-4">
-        <div class="flex gap-2">
-            <input type="text" name="nome" placeholder="Nome" class="w-1/2 p-4 bg-slate-50 rounded-xl border-none" required>
-            <input type="text" name="sobrenome" placeholder="Sobrenome" class="w-1/2 p-4 bg-slate-50 rounded-xl border-none" required>
+    <form method="POST" class="space-y-5" onsubmit="return conferirSenhas()">
+        <div>
+            <label for="nome" class="block mb-1 text-base font-semibold text-slate-700">Nome</label>
+            <input type="text" id="nome" name="nome" value="{{ f.get('nome', '') }}" autocomplete="given-name" class="{{ campo }}" required>
         </div>
-        <input type="email" name="email" placeholder="E-mail pessoal" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
-        <select name="unidade" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
-            <option value="" disabled selected>Selecione sua unidade</option>
-            {% for un in unidades %}
-            <option value="{{ un }}">{{ un }}</option>
-            {% endfor %}
-        </select>
-        <input type="tel" name="whatsapp" placeholder="WhatsApp (DDD+Número)" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
-        <input type="password" name="password" placeholder="Crie uma senha" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
-        <input type="password" name="confirm_password" placeholder="Confirme a senha" class="w-full p-4 bg-slate-50 rounded-xl border-none" required>
-        <button class="w-full bg-blue-900 text-white font-bold py-4 rounded-xl shadow-lg">Criar Conta</button>
+        <div>
+            <label for="sobrenome" class="block mb-1 text-base font-semibold text-slate-700">Sobrenome</label>
+            <input type="text" id="sobrenome" name="sobrenome" value="{{ f.get('sobrenome', '') }}" autocomplete="family-name" class="{{ campo }}" required>
+        </div>
+        <div>
+            <label for="email" class="block mb-1 text-base font-semibold text-slate-700">E-mail</label>
+            <input type="email" id="email" name="email" value="{{ f.get('email', '') }}" autocomplete="email" class="{{ campo }}" required>
+        </div>
+        <div>
+            <label for="unidade" class="block mb-1 text-base font-semibold text-slate-700">Sua unidade</label>
+            <div class="relative min-w-0">
+                <select id="unidade" name="unidade" class="appearance-none block {{ campo }} pr-10 font-bold" required>
+                    <option value="" disabled{% if not f.get('unidade') %} selected{% endif %}>Selecione sua unidade</option>
+                    {% for un in unidades %}
+                    <option value="{{ un }}"{% if un == f.get('unidade') %} selected{% endif %}>{{ un }}</option>
+                    {% endfor %}
+                </select>
+                <svg class="w-5 h-5 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9l-7 7-7-7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </div>
+        </div>
+        <div>
+            <label for="whatsapp" class="block mb-1 text-base font-semibold text-slate-700">WhatsApp (com DDD)</label>
+            <input type="tel" id="whatsapp" name="whatsapp" value="{{ f.get('whatsapp', '') }}" autocomplete="tel" placeholder="Ex: 11 99999-9999" class="{{ campo }}" required>
+        </div>
+        <div>
+            <label for="password" class="block mb-1 text-base font-semibold text-slate-700">Crie uma senha (mínimo 6 caracteres)</label>
+            <input type="password" id="password" name="password" autocomplete="new-password" minlength="6" class="{{ campo }}" required>
+        </div>
+        <div>
+            <label for="confirm_password" class="block mb-1 text-base font-semibold text-slate-700">Repita a senha</label>
+            <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" class="{{ campo }}" required>
+            <p id="aviso-senha" class="hidden mt-2 text-base font-bold text-red-700">As senhas não são iguais.</p>
+        </div>
+        <button class="w-full bg-blue-900 text-white font-bold py-4 rounded-xl shadow-lg text-lg">Criar Conta</button>
     </form>
+    <p class="mt-6 text-center text-base">Já tem conta? <a href="/login" class="text-blue-700 font-bold underline">Entrar</a></p>
 </div>
+<script>
+    function conferirSenhas() {
+        const iguais = document.getElementById('password').value === document.getElementById('confirm_password').value;
+        document.getElementById('aviso-senha').classList.toggle('hidden', iguais);
+        return iguais;
+    }
+</script>
 {% endblock %}

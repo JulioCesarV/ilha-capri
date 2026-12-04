@@ -1,0 +1,81 @@
+{# Formulário compartilhado por reservar.html e editar.html.
+   Espera: user, unidades, horarios_inicio, horarios_fim, botao,
+   e opcionalmente: data_valor, inicio_valor, fim_valor, unidade_padrao, data_min. #}
+{% set seta %}<svg class="w-5 h-5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9l-7 7-7-7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>{% endset %}
+{% set campo = "appearance-none block w-full min-w-0 h-14 pl-3 pr-9 bg-slate-50 border-2 border-slate-200 rounded-2xl text-lg font-bold text-slate-900 focus:outline-none focus:border-blue-500" %}
+
+<form method="POST" class="space-y-6">
+
+    {% if user and user.is_admin %}
+    <div>
+        <label for="unidade" class="block mb-1 text-base font-semibold text-slate-700">Unidade</label>
+        <div class="relative min-w-0">
+            <select id="unidade" name="unidade" class="{{ campo }}" required>
+                {% if not unidade_padrao %}
+                <option value="" disabled selected>Escolha a unidade</option>
+                {% elif unidade_padrao not in unidades %}
+                <option value="{{ unidade_padrao }}" selected>{{ unidade_padrao }}</option>
+                {% endif %}
+                {% for un in unidades %}
+                <option value="{{ un }}"{% if un == unidade_padrao %} selected{% endif %}>{{ un }}</option>
+                {% endfor %}
+            </select>
+            {{ seta }}
+        </div>
+    </div>
+    {% endif %}
+
+    <div>
+        <label for="data" class="block mb-1 text-base font-semibold text-slate-700">Dia <span class="font-normal text-slate-600">(toque para escolher)</span></label>
+        <input type="date" id="data" name="data" value="{{ data_valor or '' }}"
+            {% if data_min %}min="{{ data_min }}"{% endif %}
+            onchange="conferirData(this)"
+            class="block w-full min-w-0 h-14 px-4 bg-slate-50 border-2 border-slate-200 rounded-2xl text-lg font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+            required>
+        <p id="aviso-data" class="hidden mt-2 text-base font-bold text-red-700">
+            Domingo não pode: a área fica fechada para limpeza. Escolha outro dia.
+        </p>
+        <p id="aviso-data-passada" class="hidden mt-2 text-base font-bold text-red-700">
+            Essa data já passou. Escolha outro dia.
+        </p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+        <div class="min-w-0">
+            <label for="inicio" class="block mb-1 text-base font-semibold text-slate-700">Começa às</label>
+            <div class="relative min-w-0">
+                <select id="inicio" name="inicio" class="{{ campo }}" required>
+                    <option value="" disabled{% if not inicio_valor %} selected{% endif %}>Hora</option>
+                    {# horário antigo fora da grade (ex.: 18:15) entra na ordem certa #}
+                    {% set opcoes_inicio = (horarios_inicio + [inicio_valor])|sort if inicio_valor and inicio_valor not in horarios_inicio else horarios_inicio %}
+                    {% for h in opcoes_inicio %}
+                    <option value="{{ h }}"{% if h == inicio_valor %} selected{% endif %}>{{ h }}</option>
+                    {% endfor %}
+                </select>
+                {{ seta }}
+            </div>
+        </div>
+        <div class="min-w-0">
+            <label for="fim" class="block mb-1 text-base font-semibold text-slate-700">Termina às</label>
+            <div class="relative min-w-0">
+                <select id="fim" name="fim" class="{{ campo }}" required>
+                    <option value="" disabled{% if not fim_valor %} selected{% endif %}>Hora</option>
+                    {% set opcoes_fim = (horarios_fim + [fim_valor])|sort if fim_valor and fim_valor not in horarios_fim else horarios_fim %}
+                    {% for h in opcoes_fim %}
+                    <option value="{{ h }}"{% if h == fim_valor %} selected{% endif %}>{{ h }}</option>
+                    {% endfor %}
+                </select>
+                {{ seta }}
+            </div>
+        </div>
+    </div>
+    <p class="text-base text-slate-600 -mt-2">Horário permitido: das 08:00 às 22:00, de segunda a sábado.</p>
+
+    <button class="w-full bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-xl text-lg">
+        {{ botao }}
+    </button>
+
+    <a href="/" class="block text-center text-blue-700 underline text-base font-semibold py-2">
+        Voltar sem salvar
+    </a>
+</form>

@@ -1,6 +1,10 @@
 import index
 
 
+CTX = dict(unidades=index.UNIDADES, horarios_inicio=index.HORARIOS_INICIO,
+           horarios_fim=index.HORARIOS_FIM, hoje_iso="2026-12-04")
+
+
 def renderizar(nome, **ctx):
     with index.app.test_request_context():
         return index.app.jinja_env.get_template(nome).render(**ctx)
@@ -25,16 +29,155 @@ def test_edicao_de_morador_seleciona_unidade_atual():
 
 
 def test_nova_reserva_admin_ve_unidade_com_a_dele_selecionada():
-    html = renderizar("reservar.html", user={"is_admin": True, "unit_number": "407"}, unidades=index.UNIDADES)
+    html = renderizar("reservar.html", user={"is_admin": True, "unit_number": "407"}, **{**CTX})
     assert 'name="unidade"' in html and '<option value="407" selected>' in html
 
 
 def test_nova_reserva_morador_nao_ve_unidade():
-    html = renderizar("reservar.html", user={"is_admin": False, "unit_number": "101"}, unidades=index.UNIDADES)
+    html = renderizar("reservar.html", user={"is_admin": False, "unit_number": "101"}, **CTX)
     assert 'name="unidade"' not in html
 
 
 def test_editar_admin_preserva_unidade_legada_da_reserva():
     r = {"reservation_date": "2026-12-05", "start_time": "10:00:00", "end_time": "12:00:00", "unit_number": "101A"}
-    html = renderizar("editar.html", r=r, user={"is_admin": True, "unit_number": "407"}, unidades=index.UNIDADES)
+    html = renderizar("editar.html", r=r, user={"is_admin": True, "unit_number": "407"}, **{**CTX})
     assert '<option value="101A" selected>' in html
+
+
+def test_mensagens_de_sucesso_verde_e_erro_vermelho():
+    from flask import flash
+    with index.app.test_request_context():
+        flash("✅ Reserva realizada!")
+        flash("⚠️ Erro: x")
+        html = index.app.jinja_env.get_template("login.html").render()
+    verde = html.index("bg-green-")
+    vermelho = html.index("bg-red-")
+    assert verde < html.index("Reserva realizada") < vermelho < html.index("Erro: x")
+
+
+def test_base_sem_js_de_digitar_hora_e_com_aviso_de_domingo():
+    html = renderizar("login.html")
+    assert "formatTime" not in html and "conferirData" in html
+
+
+def test_nova_reserva_tem_horarios_por_lista():
+    html = renderizar("reservar.html", user={"is_admin": False, "unit_number": "101"}, **CTX)
+    assert '<select id="inicio" name="inicio"' in html and '<select id="fim" name="fim"' in html
+    assert '<option value="21:30">' in html and '<option value="22:00">' in html
+    assert 'type="text"' not in html and 'min="2026-12-04"' in html
+    assert 'onchange="conferirData(this)"' in html and 'id="aviso-data"' in html and 'id="aviso-data-passada"' in html
+
+
+def test_edicao_preserva_horario_fora_da_grade():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:15:00", "end_time": "21:45:00", "unit_number": "101"}
+    html = renderizar("editar.html", r=r, user={"is_admin": False, "unit_number": "101"}, **CTX)
+    assert '<option value="18:15" selected>' in html and '<option value="21:45" selected>' in html
+
+
+def test_edicao_seleciona_horario_da_grade():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:00:00", "end_time": "22:00:00", "unit_number": "101"}
+    html = renderizar("editar.html", r=r, user={"is_admin": False, "unit_number": "101"}, **CTX)
+    assert '<option value="18:00" selected>' in html and html.count("selected>") == 2
+
+
+def test_edicao_de_reserva_passada_nao_tem_min():
+    r = {"reservation_date": "2026-11-28", "start_time": "18:00:00", "end_time": "22:00:00", "unit_number": "101"}
+    html = renderizar("editar.html", r=r, user={"is_admin": False, "unit_number": "101"}, **CTX)
+    assert 'min="' not in html
+
+
+def test_admin_sem_unidade_ve_escolha():
+    html = renderizar("reservar.html", user={"is_admin": True, "unit_number": None}, **CTX)
+    assert '<option value="" disabled selected>Escolha a unidade</option>' in html
+
+
+import re
+
+RESERVA_DO_USUARIO = {"id": 1, "user_id": "m1", "unit_number": "101",
+                      "display_date": "Sábado, 12/12", "display_start": "18:00", "display_end": "22:00"}
+PERFIL = {"id": "x", "full_name": "Maria Silva", "email": "m@a", "whatsapp": "11999999999",
+          "unit_number": "101", "is_admin": False, "is_blocked": False,
+          "total_uses": 2, "last_use": "Sábado, 28/11", "wa_link": "https://wa.me/5511999999999"}
+
+
+def _todas_as_telas():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:00:00", "end_time": "22:00:00", "unit_number": "101"}
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    return {
+        "signup.html": renderizar("signup.html", unidades=index.UNIDADES),
+        "login.html": renderizar("login.html"),
+        "reservar.html": renderizar("reservar.html", user={**morador, "is_admin": True}, **CTX),
+        "editar.html": renderizar("editar.html", r=r, user=morador, **CTX),
+        "admin_edit_user.html": renderizar("admin_edit_user.html", u=PERFIL, current_user={"id": "y"}, unidades=index.UNIDADES),
+        "index.html": renderizar("index.html", reservations=[RESERVA_DO_USUARIO], user=morador),
+        "usuarios.html": renderizar("usuarios.html", profiles=[PERFIL], user={"id": "a", "is_admin": True}),
+    }
+
+
+def test_lista_tem_botoes_com_texto():
+    html = _todas_as_telas()["index.html"]
+    assert ">Editar<" in html and ">Cancelar<" in html
+    assert 'data-confirmar="Cancelar a reserva de Sábado, 12/12?"' in html
+
+
+def test_confirmacao_usa_janela_do_sistema():
+    html = _todas_as_telas()["index.html"]
+    assert '<dialog id="janela-confirmar"' in html
+    assert "Sim, cancelar a reserva" in html and "Não, manter a reserva" in html
+    assert 'onsubmit="return pedirConfirmacao(this)"' in html
+    assert 'onsubmit="return confirm' not in html  # o botão não abre mais a caixa nativa
+
+
+def test_nenhum_campo_com_fonte_pequena():
+    for nome, html in _todas_as_telas().items():
+        for tag in re.findall(r"<(?:input|select)\b[^>]*>", html):
+            if 'type="hidden"' in tag:
+                continue
+            assert "text-xs" not in tag and "text-sm" not in tag, (nome, tag)
+            assert "text-base" in tag or "text-lg" in tag, (nome, tag)
+
+
+def test_sem_textos_minusculos():
+    for nome, html in _todas_as_telas().items():
+        for minusculo in ("text-[9px]", "text-[10px]", "text-[11px]", "text-xs"):
+            assert minusculo not in html, (nome, minusculo)
+
+
+def test_cadastro_confere_senhas_no_navegador():
+    html = renderizar("signup.html", unidades=index.UNIDADES)
+    assert 'id="aviso-senha"' in html and "As senhas não são iguais." in html
+
+
+def test_campo_de_data_orienta_no_iphone():
+    html = renderizar("reservar.html", user={"is_admin": False, "unit_number": "101"}, **CTX)
+    assert "toque para escolher" in html.lower()
+    assert "::-webkit-date-and-time-value" in html and "text-align: left" in html
+
+
+def test_nova_reserva_volta_com_escolhas():
+    html = renderizar("reservar.html", user={"is_admin": True, "unit_number": "407"},
+                      form={"data": "2026-12-12", "inicio": "18:00", "fim": "22:00", "unidade": "101"}, **CTX)
+    assert 'value="2026-12-12"' in html
+    assert '<option value="18:00" selected>' in html and '<option value="22:00" selected>' in html
+    assert '<option value="101" selected>' in html
+
+
+def test_horario_antigo_aparece_na_ordem():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:15:00", "end_time": "21:45:00", "unit_number": "101"}
+    html = renderizar("editar.html", r=r, user={"is_admin": False, "unit_number": "101"}, **CTX)
+    inicio = html[html.index('name="inicio"'):html.index('name="fim"')]
+    assert inicio.index('value="18:00"') < inicio.index('value="18:15"') < inicio.index('value="18:30"')
+
+
+def test_edicao_volta_com_escolhas():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:00:00", "end_time": "22:00:00", "unit_number": "101"}
+    html = renderizar("editar.html", r=r, user={"is_admin": False, "unit_number": "101"},
+                      form={"data": "2026-12-19", "inicio": "10:00", "fim": "12:00"}, **CTX)
+    assert 'value="2026-12-19"' in html
+    assert '<option value="10:00" selected>' in html and '<option value="12:00" selected>' in html
+
+
+def test_confirmacao_de_cancelar_resiste_a_apostrofo():
+    reserva = {**RESERVA_DO_USUARIO, "display_date": "D'Ávila"}
+    html = renderizar("index.html", reservations=[reserva], user={"id": "m1", "is_admin": False, "unit_number": "101"})
+    assert 'data-confirmar="Cancelar a reserva de D&#39;Ávila?"' in html

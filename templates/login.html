@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
-    <h2 class="text-2xl font-bold mb-6">Acesso</h2>
-    <form method="POST" class="space-y-4">
-        <input type="email" name="email" placeholder="E-mail pessoal" class="w-full p-4 bg-slate-50 rounded-xl border-none focus:ring-2 focus:ring-blue-500" required>
-        <input type="password" name="password" placeholder="Senha" class="w-full p-4 bg-slate-50 rounded-xl border-none focus:ring-2 focus:ring-blue-500" required>
-        <button class="w-full bg-blue-900 text-white font-bold py-4 rounded-xl">Entrar</button>
+<div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+    <h2 class="text-2xl font-bold mb-6">Entrar</h2>
+    <form method="POST" class="space-y-5">
+        <div>
+            <label for="email" class="block mb-1 text-base font-semibold text-slate-700">E-mail</label>
+            <input type="email" id="email" name="email" autocomplete="email" class="w-full h-14 px-4 bg-slate-50 border-2 border-slate-200 rounded-xl text-base focus:outline-none focus:border-blue-500" required>
+        </div>
+        <div>
+            <label for="password" class="block mb-1 text-base font-semibold text-slate-700">Senha</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" class="w-full h-14 px-4 bg-slate-50 border-2 border-slate-200 rounded-xl text-base focus:outline-none focus:border-blue-500" required>
+        </div>
+        <button class="w-full bg-blue-900 text-white font-bold py-4 rounded-xl text-lg">Entrar</button>
     </form>
-    <p class="mt-6 text-center text-sm">Não tem conta? <a href="/signup" class="text-blue-600 font-bold">Cadastre-se</a></p>
+    <p class="mt-6 text-center text-base">Não tem conta? <a href="/signup" class="text-blue-700 font-bold underline">Cadastre-se</a></p>
 </div>
 {% endblock %}

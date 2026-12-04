@@ -131,3 +131,25 @@ def test_reserva_excluida_nao_conta():
 @pytest.mark.parametrize("entrada", ["²", "١٨", "1²:00", "١٨:٠٠"])
 def test_digitos_nao_ascii_sao_recusados_sem_erro(entrada):
     assert index.normalizar_hora(entrada) is None
+
+
+def test_data_por_extenso():
+    assert index.data_por_extenso(date(2026, 12, 12)) == "Sábado, 12/12"
+    assert index.data_por_extenso(date(2026, 12, 7)) == "Segunda, 07/12"
+
+
+def test_grade_de_horarios():
+    assert index.HORARIOS_INICIO[0] == "08:00" and index.HORARIOS_INICIO[-1] == "21:30"
+    assert index.HORARIOS_FIM[0] == "08:30" and index.HORARIOS_FIM[-1] == "22:00"
+    assert len(index.HORARIOS_INICIO) == len(index.HORARIOS_FIM) == 28
+
+
+def test_usos_nao_contam_hoje_nem_futuro():
+    rs = [{"reservation_date": d} for d in ("2026-11-28", "2026-12-01", "2026-12-04", "2026-12-20")]
+    assert index.usos_anteriores(rs, date(2026, 12, 4)) == (2, date(2026, 12, 1))
+    assert index.usos_anteriores([], date(2026, 12, 4)) == (0, None)
+
+
+def test_mensagem_sem_unidade():
+    assert "sem unidade" in index.mensagem_unidade_invalida({"is_admin": False, "unit_number": None})
+    assert "Selecione" in index.mensagem_unidade_invalida({"is_admin": True, "unit_number": "407"})
