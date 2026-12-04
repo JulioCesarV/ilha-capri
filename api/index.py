@@ -65,8 +65,11 @@ def separar_reservas(reservas, user):
     outras = [r for r in reservas if r.get('unit_number') != unidade]
     return minhas, outras
 
-def texto_aviso_whatsapp(data, inicio, fim, unidade):
-    return f"Reservei a Área Gourmet: {data_por_extenso(data)}, das {inicio} às {fim} — Unidade {unidade}."
+def texto_aviso_whatsapp(data, inicio, fim, unidade, para_outra_unidade=False):
+    quando = f"{data_por_extenso(data)}, das {inicio} às {fim}"
+    if para_outra_unidade:  # síndico reservando por um morador
+        return f"Reservei a Área Gourmet para a Unidade {unidade}: {quando}."
+    return f"Reservei a Área Gourmet: {quando} — Unidade {unidade}."
 
 def link_whatsapp(texto):
     """Sem número: o WhatsApp abre a lista de contatos e a pessoa escolhe para quem mandar."""
@@ -85,6 +88,11 @@ def ler_mes(valor, padrao):
 def mes_vizinho(ano, mes, passo):
     indice = ano * 12 + (mes - 1) + passo
     return f"{indice // 12:04d}-{indice % 12 + 1:02d}"
+
+def nome_mes_vizinho(ano_mes, ano_atual):
+    """"2027-01" visto de 2026 -> "Janeiro de 2027"; no mesmo ano, só o mês."""
+    ano, mes = int(ano_mes[:4]), int(ano_mes[5:])
+    return MESES[mes - 1] if ano == ano_atual else f"{MESES[mes - 1]} de {ano}"
 
 def resumo_mes(reservas, ano, mes):
     prefixo = f"{ano:04d}-{mes:02d}-"
@@ -451,7 +459,8 @@ def reservar():
         flash("✅ Reserva realizada!")
         # botão "Avisar no WhatsApp" aparece uma vez na página inicial
         session['aviso_whatsapp'] = link_whatsapp(
-            texto_aviso_whatsapp(dados['data_obj'], inicio_str, fim_str, unidade))
+            texto_aviso_whatsapp(dados['data_obj'], inicio_str, fim_str, unidade,
+                                 para_outra_unidade=unidade != user.get('unit_number')))
         return redirect(url_for('index'))
     return tela_reserva(user)
 
@@ -610,8 +619,8 @@ def admin_resumo():
     return render_template('resumo.html', user=user, resumo=resumo,
                            titulo=f"{MESES[mes - 1]} de {ano}",
                            anterior=anterior, proximo=proximo,
-                           titulo_anterior=MESES[int(anterior[5:]) - 1],
-                           titulo_proximo=MESES[int(proximo[5:]) - 1])
+                           titulo_anterior=nome_mes_vizinho(anterior, ano),
+                           titulo_proximo=nome_mes_vizinho(proximo, ano))
 
 @app.route('/admin/usuario/toggle_block/<id>', methods=['POST'])
 def toggle_block(id):

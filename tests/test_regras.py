@@ -200,3 +200,14 @@ def test_resumo_mes():
     assert [(x["reservation_date"], x["start_time"]) for x in r["lista"]] == [
         ("2026-12-05", "08:00:00"), ("2026-12-05", "09:00:00"), ("2026-12-19", "18:00:00")]
     assert index.resumo_mes([], 2026, 12) == {"total": 0, "por_unidade": [], "lista": []}
+
+
+def test_texto_whatsapp_reserva_para_outra_unidade():
+    t = index.texto_aviso_whatsapp(date(2026, 12, 19), "18:00", "22:00", "203", para_outra_unidade=True)
+    assert t == "Reservei a Área Gourmet para a Unidade 203: Sábado, 19/12, das 18:00 às 22:00."
+
+
+def test_nome_do_mes_com_ano_so_na_virada():
+    assert index.nome_mes_vizinho("2026-11", 2026) == "Novembro"
+    assert index.nome_mes_vizinho("2027-01", 2026) == "Janeiro de 2027"
+    assert index.nome_mes_vizinho("2025-12", 2026) == "Dezembro de 2025"

@@ -261,3 +261,15 @@ def test_reserva_feita_por_outra_conta_da_unidade():
     html = renderizar("index.html", minhas=[_r(1, "101", "esposa")], outras=[], user=M101)
     assert "Feita por outra pessoa da sua unidade. Para mudar, fale com ela." in html
     assert "síndico" not in html and ">Cancelar<" not in html
+
+
+def test_admin_sem_unidade_nao_ve_minhas_reservas():
+    admin = {**ADMIN407, "unit_number": None}
+    html = renderizar("index.html", minhas=[], outras=[_r(2, "305", "x")], user=admin)
+    assert "Minhas reservas" not in html and "Dias já reservados" in html
+
+
+def test_cartao_sem_unidade_nao_mostra_nota():
+    sem_unidade = {"id": "z", "is_admin": False, "unit_number": None}
+    html = renderizar("index.html", minhas=[], outras=[{**_r(2, None, "x")}], user=sem_unidade)
+    assert "Feita por" not in html

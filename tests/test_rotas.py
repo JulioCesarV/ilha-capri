@@ -242,3 +242,18 @@ def test_pagina_inicial_sem_acesso_aos_admins_usa_texto_neutro(monkeypatch):
     monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
     resp = index.app.test_client().get("/")
     assert resp.status_code == 200 and "Feita por outra pessoa da sua unidade" in resp.get_data(as_text=True)
+
+
+def test_admin_reservando_para_outra_unidade_avisa_a_unidade(monkeypatch):
+    class Db:
+        def table(self, nome):
+            return Consulta([])
+
+    admin = {"id": "a1", "is_admin": True, "unit_number": "407"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", admin)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: False)
+    cliente = index.app.test_client()
+    cliente.post("/reservar", data={"data": "2099-12-14", "inicio": "18:00", "fim": "22:00", "unidade": "203"})
+    with cliente.session_transaction() as s:
+        assert "para%20a%20Unidade%20203" in s["aviso_whatsapp"]
