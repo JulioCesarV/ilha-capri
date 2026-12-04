@@ -1,4 +1,5 @@
 import os
+from urllib.parse import quote
 from flask import Flask, render_template, request, redirect, url_for, flash, session, g
 from supabase import create_client, ClientOptions
 from supabase_auth.errors import AuthApiError, AuthInvalidJwtError, AuthSessionMissingError
@@ -50,6 +51,58 @@ def usos_anteriores(reservas, hoje_ref):
     datas = [datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() for r in reservas]
     passadas = [d for d in datas if d < hoje_ref]
     return len(passadas), (max(passadas) if passadas else None)
+
+# --- MINHAS RESERVAS, AVISO NO WHATSAPP E RESUMO DO MÊS ---
+MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+
+def separar_reservas(reservas, user):
+    """(da unidade do usuário, das outras unidades). Sem login/unidade: tudo em 'outras'."""
+    unidade = user.get('unit_number') if user else None
+    if not unidade:
+        return [], list(reservas)
+    minhas = [r for r in reservas if r.get('unit_number') == unidade]
+    outras = [r for r in reservas if r.get('unit_number') != unidade]
+    return minhas, outras
+
+def texto_aviso_whatsapp(data, inicio, fim, unidade, para_outra_unidade=False):
+    quando = f"{data_por_extenso(data)}, das {inicio} às {fim}"
+    if para_outra_unidade:  # síndico reservando por um morador
+        return f"Reservei a Área Gourmet para a Unidade {unidade}: {quando}."
+    return f"Reservei a Área Gourmet: {quando} — Unidade {unidade}."
+
+def link_whatsapp(texto):
+    """Sem número: o WhatsApp abre a lista de contatos e a pessoa escolhe para quem mandar."""
+    return "https://wa.me/?text=" + quote(texto)
+
+def ler_mes(valor, padrao):
+    """"AAAA-MM" -> (ano, mes). Valor ausente ou inválido -> mês de `padrao`."""
+    try:
+        ano, mes = (int(x) for x in (valor or '').split('-'))
+        if 1 <= mes <= 12 and 2000 <= ano <= 2100:
+            return ano, mes
+    except ValueError:
+        pass
+    return padrao.year, padrao.month
+
+def mes_vizinho(ano, mes, passo):
+    indice = ano * 12 + (mes - 1) + passo
+    return f"{indice // 12:04d}-{indice % 12 + 1:02d}"
+
+def nome_mes_vizinho(ano_mes, ano_atual):
+    """"2027-01" visto de 2026 -> "Janeiro de 2027"; no mesmo ano, só o mês."""
+    ano, mes = int(ano_mes[:4]), int(ano_mes[5:])
+    return MESES[mes - 1] if ano == ano_atual else f"{MESES[mes - 1]} de {ano}"
+
+def resumo_mes(reservas, ano, mes):
+    prefixo = f"{ano:04d}-{mes:02d}-"
+    do_mes = sorted((r for r in reservas if r['reservation_date'].startswith(prefixo)),
+                    key=lambda r: (r['reservation_date'], r['start_time']))
+    contagem = {}
+    for r in do_mes:
+        contagem[r['unit_number']] = contagem.get(r['unit_number'], 0) + 1
+    por_unidade = sorted(contagem.items(), key=lambda par: (-par[1], par[0]))
+    return {"total": len(do_mes), "por_unidade": por_unidade, "lista": do_mes}
 
 # --- HORA E VALIDAÇÃO DE RESERVA ---
 def normalizar_hora(texto):
@@ -260,6 +313,22 @@ def validar_sabado_15_dias(unit_number, data_escolhida_str, reserva_id_atual=Non
     data_conflito = sabado_em_conflito(data_nova, res.data, reserva_id_atual)
     return data_conflito is None, data_conflito
 
+def marcar_reservas_do_sindico(minhas, user):
+    """Marca `feita_pelo_sindico` nas reservas da unidade criadas por um admin,
+    para a nota do cartão dizer quem reservou. Se a lista de admins não puder
+    ser lida (ex.: RLS), nada é marcado e o cartão usa o texto neutro."""
+    de_outros = [r for r in minhas if str(r.get('user_id')) != str(user.get('id'))]
+    if not de_outros:
+        return
+    try:
+        res = get_supabase().table('profiles').select('id').eq('is_admin', True).execute()
+        admins = {str(p['id']) for p in (res.data or [])}
+    except Exception as e:
+        app.logger.info(f"Não foi possível listar admins: {e}")
+        admins = set()
+    for r in de_outros:
+        r['feita_pelo_sindico'] = str(r.get('user_id')) in admins
+
 @app.route('/')
 def index():
     user = g.user
@@ -278,7 +347,10 @@ def index():
         r['display_start'] = r['start_time'][:5]
         r['display_end'] = r['end_time'][:5]
 
-    return render_template('index.html', reservations=res.data, user=user)
+    minhas, outras = separar_reservas(res.data, user)
+    marcar_reservas_do_sindico(minhas, user)
+    return render_template('index.html', minhas=minhas, outras=outras, user=user,
+                           aviso_whatsapp=session.pop('aviso_whatsapp', None))
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
@@ -385,6 +457,10 @@ def reservar():
             flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
             return tela_reserva(user, form=request.form)
         flash("✅ Reserva realizada!")
+        # botão "Avisar no WhatsApp" aparece uma vez na página inicial
+        session['aviso_whatsapp'] = link_whatsapp(
+            texto_aviso_whatsapp(dados['data_obj'], inicio_str, fim_str, unidade,
+                                 para_outra_unidade=unidade != user.get('unit_number')))
         return redirect(url_for('index'))
     return tela_reserva(user)
 
@@ -515,6 +591,36 @@ def admin_usuarios():
             p['wa_link'] = f"https://wa.me/{raw_phone}"
 
     return render_template('usuarios.html', profiles=profiles, user=user)
+
+@app.route('/admin/resumo')
+def admin_resumo():
+    user = g.user
+    if not user or not user['is_admin']:
+        return redirect(url_for('index'))
+
+    ano, mes = ler_mes(request.args.get('mes'), hoje())
+    anterior, proximo = mes_vizinho(ano, mes, -1), mes_vizinho(ano, mes, 1)
+    try:
+        res = get_supabase().table('reservations').select('*')\
+            .gte('reservation_date', f"{ano:04d}-{mes:02d}-01")\
+            .lt('reservation_date', f"{proximo}-01").execute()
+        reservas = res.data or []
+    except Exception as e:
+        app.logger.error(f"Erro ao carregar resumo do mês: {e}")
+        flash("⚠️ Não foi possível carregar as reservas. Tente novamente.")
+        reservas = []
+
+    resumo = resumo_mes(reservas, ano, mes)
+    for r in resumo['lista']:
+        r['display_date'] = data_por_extenso(datetime.strptime(r['reservation_date'], '%Y-%m-%d').date())
+        r['display_start'] = r['start_time'][:5]
+        r['display_end'] = r['end_time'][:5]
+
+    return render_template('resumo.html', user=user, resumo=resumo,
+                           titulo=f"{MESES[mes - 1]} de {ano}",
+                           anterior=anterior, proximo=proximo,
+                           titulo_anterior=nome_mes_vizinho(anterior, ano),
+                           titulo_proximo=nome_mes_vizinho(proximo, ano))
 
 @app.route('/admin/usuario/toggle_block/<id>', methods=['POST'])
 def toggle_block(id):

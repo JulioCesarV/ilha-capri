@@ -10,7 +10,8 @@ Este é um sistema web minimalista e funcional desenvolvido para a gestão de re
 - **Cadastro Simples:** Registro através de e-mail pessoal, nome, sobrenome, WhatsApp e unidade (escolhida de uma lista com as 32 unidades).
 - **Reserva Inteligente:** Calendário que não aceita datas passadas e avisa na hora se a data for domingo; horários escolhidos numa lista de meia em meia hora (sem digitar).
 - **Regras Automáticas:** O sistema impede reservas aos domingos e fora do horário permitido (08h às 22h - Lei do Silêncio).
-- **Meus Agendamentos:** Botões "Editar" e "Cancelar" nas próprias reservas.
+- **Minhas reservas:** No topo da página inicial, as reservas da sua unidade com os botões "Editar" e "Cancelar" (reservas feitas pelo síndico para a unidade aparecem com o aviso "Feita pelo síndico").
+- **Avisar no WhatsApp:** Depois de reservar, um botão abre o WhatsApp com a mensagem pronta; você escolhe para quem enviar (síndico, grupo etc.).
 - **Dashboard Público:** Visualização em tempo real das datas ocupadas e horários, com o dia da semana (ex.: "Sábado, 13/12").
 - **Fácil de ler:** Letras grandes, botões com texto e mensagens verdes (sucesso) ou vermelhas (erro), pensando também nos moradores mais idosos.
 
@@ -19,6 +20,7 @@ Este é um sistema web minimalista e funcional desenvolvido para a gestão de re
 - **Gestão de Moradores:** Editar dados de qualquer morador ou excluí-los se necessário.
 - **Gestão de Reservas:** Criar, editar ou excluir reservas de qualquer unidade. Ao reservar, o admin escolhe a unidade (o padrão é a dele) — útil para ajudar moradores que não conseguem usar o sistema.
 - **Sistema de Bloqueio:** Botão para bloquear usuários inadimplentes, impedindo-os de realizar novas reservas até a regularização com o síndico.
+- **Resumo do mês:** Total de reservas, reservas por unidade e lista do mês, com navegação entre meses.
 - **WhatsApp Direto:** Link integrado para iniciar conversas com os moradores com apenas um clique.
 
 ---

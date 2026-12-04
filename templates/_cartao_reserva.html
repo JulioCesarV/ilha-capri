@@ -1,0 +1,25 @@
+{# Cartão de uma reserva. Espera: r (com display_*), user (ou None). #}
+<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200">
+    <p class="text-xl font-black text-blue-900 tracking-tight">{{ r.display_date }}</p>
+    <p class="font-bold text-slate-800 text-lg">{{ r.display_start }} às {{ r.display_end }}</p>
+    <p class="text-base font-semibold text-slate-600 mt-1">Unidade {{ r.unit_number }}</p>
+
+    {% if user and (user.is_admin or user.id|string == r.user_id|string) %}
+    <div class="grid grid-cols-2 gap-3 mt-4">
+        <a href="/editar/{{r.id}}" class="flex items-center justify-center gap-2 py-3 text-blue-800 bg-blue-50 border-2 border-blue-200 rounded-2xl font-bold text-base">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Editar</span>
+        </a>
+        <form method="POST" action="/delete/{{r.id}}" data-confirmar="Cancelar a reserva de {{ r.display_date }}?" onsubmit="return pedirConfirmacao(this)">
+            <button type="submit" class="w-full flex items-center justify-center gap-2 py-3 text-red-800 bg-red-50 border-2 border-red-200 rounded-2xl font-bold text-base">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>Cancelar</span>
+            </button>
+        </form>
+    </div>
+    {% elif user and user.unit_number and r.unit_number == user.unit_number %}
+    {% if r.feita_pelo_sindico %}
+    <p class="mt-3 text-base text-slate-600">Feita pelo síndico. Para mudar, fale com ele.</p>
+    {% else %}
+    <p class="mt-3 text-base text-slate-600">Feita por outra pessoa da sua unidade. Para mudar, fale com ela.</p>
+    {% endif %}
+    {% endif %}
+</div>

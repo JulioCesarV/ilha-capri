@@ -109,7 +109,7 @@ def _todas_as_telas():
         "reservar.html": renderizar("reservar.html", user={**morador, "is_admin": True}, **CTX),
         "editar.html": renderizar("editar.html", r=r, user=morador, **CTX),
         "admin_edit_user.html": renderizar("admin_edit_user.html", u=PERFIL, current_user={"id": "y"}, unidades=index.UNIDADES),
-        "index.html": renderizar("index.html", reservations=[RESERVA_DO_USUARIO], user=morador),
+        "index.html": renderizar("index.html", minhas=[RESERVA_DO_USUARIO], outras=[], user=morador),
         "usuarios.html": renderizar("usuarios.html", profiles=[PERFIL], user={"id": "a", "is_admin": True}),
     }
 
@@ -179,5 +179,97 @@ def test_edicao_volta_com_escolhas():
 
 def test_confirmacao_de_cancelar_resiste_a_apostrofo():
     reserva = {**RESERVA_DO_USUARIO, "display_date": "D'Ávila"}
-    html = renderizar("index.html", reservations=[reserva], user={"id": "m1", "is_admin": False, "unit_number": "101"})
+    html = renderizar("index.html", minhas=[reserva], outras=[], user={"id": "m1", "is_admin": False, "unit_number": "101"})
     assert 'data-confirmar="Cancelar a reserva de D&#39;Ávila?"' in html
+
+
+M101 = {"id": "m1", "is_admin": False, "unit_number": "101"}
+ADMIN407 = {"id": "a1", "is_admin": True, "unit_number": "407"}
+
+
+def _r(id_, unidade, user_id, dia="Sábado, 19/12"):
+    return {"id": id_, "user_id": user_id, "unit_number": unidade,
+            "display_date": dia, "display_start": "18:00", "display_end": "22:00"}
+
+
+def test_minhas_reservas_aparecem_primeiro():
+    html = renderizar("index.html", minhas=[_r(1, "101", "m1")], outras=[_r(2, "305", "x")], user=M101)
+    assert html.index("Minhas reservas") < html.index("Outros dias reservados")
+    assert html.index("Unidade 101") < html.index("Unidade 305")
+    assert html.count(">Cancelar<") == 1
+
+
+def test_reserva_feita_pelo_sindico():
+    html = renderizar("index.html", minhas=[{**_r(1, "101", "a1"), "feita_pelo_sindico": True}], outras=[], user=M101)
+    assert "Feita pelo síndico. Para mudar, fale com ele." in html
+    assert ">Cancelar<" not in html
+
+
+def test_sem_minhas_reservas():
+    html = renderizar("index.html", minhas=[], outras=[], user=M101)
+    assert "Você não tem reservas marcadas." in html
+
+
+def test_sem_login_lista_completa():
+    html = renderizar("index.html", minhas=[], outras=[_r(1, "101", "m1"), _r(2, "305", "x")], user=None)
+    assert "Dias já reservados" in html and "Minhas reservas" not in html
+    assert "Unidade 101" in html and "Unidade 305" in html
+
+
+def test_admin_ve_botoes_nas_outras():
+    html = renderizar("index.html", minhas=[], outras=[_r(2, "305", "x")], user=ADMIN407)
+    assert ">Cancelar<" in html and "Feita pelo síndico" not in html
+
+
+def test_botao_whatsapp():
+    html = renderizar("index.html", minhas=[], outras=[], user=M101, aviso_whatsapp="https://wa.me/?text=abc")
+    assert 'href="https://wa.me/?text=abc"' in html and "Avisar no WhatsApp" in html
+    html = renderizar("index.html", minhas=[], outras=[], user=M101)
+    assert "Avisar no WhatsApp" not in html
+
+
+def _ctx_resumo(reservas):
+    from datetime import datetime
+    r = index.resumo_mes(reservas, 2026, 12)
+    for x in r["lista"]:
+        x["display_date"] = index.data_por_extenso(datetime.strptime(x["reservation_date"], "%Y-%m-%d").date())
+        x["display_start"], x["display_end"] = x["start_time"][:5], x["end_time"][:5]
+    return dict(resumo=r, titulo="Dezembro de 2026", anterior="2026-11", proximo="2027-01",
+                titulo_anterior="Novembro", titulo_proximo="Janeiro", user=ADMIN407)
+
+
+def test_resumo_lista_e_contagem():
+    rs = [{"unit_number": "101", "reservation_date": "2026-12-05", "start_time": "08:00:00", "end_time": "12:00:00"},
+          {"unit_number": "101", "reservation_date": "2026-12-19", "start_time": "18:00:00", "end_time": "22:00:00"},
+          {"unit_number": "305", "reservation_date": "2026-12-05", "start_time": "13:00:00", "end_time": "15:00:00"}]
+    html = renderizar("resumo.html", **_ctx_resumo(rs))
+    assert "Por unidade" in html and "Unidade 101" in html and "2 reservas" in html and "1 reserva<" in html
+    assert "Sábado, 05/12" in html and "Dezembro de 2026" in html
+
+
+def test_resumo_vazio():
+    html = renderizar("resumo.html", **_ctx_resumo([]))
+    assert "Nenhuma reserva neste mês." in html
+
+
+def test_admin_ve_botao_resumo():
+    html = renderizar("index.html", minhas=[], outras=[], user=ADMIN407)
+    assert 'href="/admin/resumo"' in html and "Resumo do mês" in html
+
+
+def test_reserva_feita_por_outra_conta_da_unidade():
+    html = renderizar("index.html", minhas=[_r(1, "101", "esposa")], outras=[], user=M101)
+    assert "Feita por outra pessoa da sua unidade. Para mudar, fale com ela." in html
+    assert "síndico" not in html and ">Cancelar<" not in html
+
+
+def test_admin_sem_unidade_nao_ve_minhas_reservas():
+    admin = {**ADMIN407, "unit_number": None}
+    html = renderizar("index.html", minhas=[], outras=[_r(2, "305", "x")], user=admin)
+    assert "Minhas reservas" not in html and "Dias já reservados" in html
+
+
+def test_cartao_sem_unidade_nao_mostra_nota():
+    sem_unidade = {"id": "z", "is_admin": False, "unit_number": None}
+    html = renderizar("index.html", minhas=[], outras=[{**_r(2, None, "x")}], user=sem_unidade)
+    assert "Feita por" not in html

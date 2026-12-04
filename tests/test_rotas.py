@@ -141,3 +141,119 @@ def test_edicao_com_erro_nao_apaga_o_que_foi_escolhido(monkeypatch):
     html = resp.get_data(as_text=True)
     assert resp.status_code == 200 and "Conflito de horário" in html
     assert 'value="2099-12-14"' in html and '<option value="10:00" selected>' in html
+
+
+def test_reserva_criada_oferece_aviso_uma_vez(monkeypatch):
+    class Db:
+        def table(self, nome):
+            return Consulta([])
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: False)
+    cliente = index.app.test_client()
+    resp = cliente.post("/reservar", data={"data": "2099-12-14", "inicio": "18:00", "fim": "22:00"})
+    assert resp.status_code == 302
+    with cliente.session_transaction() as s:
+        assert "wa.me/?text=" in s["aviso_whatsapp"]
+        assert "Unidade%20101" in s["aviso_whatsapp"]
+    html = cliente.get("/").get_data(as_text=True)
+    assert "Avisar no WhatsApp" in html
+    with cliente.session_transaction() as s:
+        assert "aviso_whatsapp" not in s
+
+
+RESERVAS_DEZ_NOV = [
+    {"id": 1, "user_id": "m1", "unit_number": "101", "reservation_date": "2026-12-05", "start_time": "08:00:00", "end_time": "12:00:00"},
+    {"id": 2, "user_id": "m1", "unit_number": "101", "reservation_date": "2026-12-19", "start_time": "18:00:00", "end_time": "22:00:00"},
+    {"id": 3, "user_id": "x", "unit_number": "305", "reservation_date": "2026-12-05", "start_time": "13:00:00", "end_time": "15:00:00"},
+    {"id": 4, "user_id": "y", "unit_number": "202", "reservation_date": "2026-11-28", "start_time": "10:00:00", "end_time": "12:00:00"},
+]
+
+
+def test_resumo_so_para_admin(monkeypatch):
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    assert index.app.test_client().get("/admin/resumo").status_code == 302
+
+
+def test_resumo_mes_invalido_usa_o_atual(monkeypatch):
+    from datetime import date
+
+    class Db:
+        def table(self, nome):
+            return Consulta(RESERVAS_DEZ_NOV)
+
+    admin = {"id": "a1", "is_admin": True, "unit_number": "407"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setattr(index, "hoje", lambda *a: date(2026, 12, 4))
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", admin)])
+    resp = index.app.test_client().get("/admin/resumo?mes=lixo")
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200
+    assert "Dezembro de 2026" in html and "Reservas no mês" in html
+    assert "?mes=2026-11" in html and "?mes=2027-01" in html
+    assert "Unidade 202" not in html  # reserva de novembro não entra
+
+
+def test_resumo_com_banco_falhando_nao_quebra(monkeypatch):
+    class Db:
+        def table(self, nome):
+            raise RuntimeError("banco caiu")
+
+    admin = {"id": "a1", "is_admin": True, "unit_number": "407"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", admin)])
+    resp = index.app.test_client().get("/admin/resumo")
+    assert resp.status_code == 200 and "Não foi possível carregar" in resp.get_data(as_text=True)
+
+
+def test_pagina_inicial_marca_reservas_do_sindico(monkeypatch):
+    reservas = [
+        {"id": 1, "user_id": "a1", "unit_number": "101", "reservation_date": "2099-12-12", "start_time": "18:00:00", "end_time": "22:00:00"},
+        {"id": 2, "user_id": "esposa", "unit_number": "101", "reservation_date": "2099-12-19", "start_time": "18:00:00", "end_time": "22:00:00"},
+    ]
+
+    class Db:
+        def table(self, nome):
+            return Consulta([{"id": "a1"}] if nome == "profiles" else reservas)
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    html = index.app.test_client().get("/").get_data(as_text=True)
+    assert html.count("Feita pelo síndico") == 1
+    assert html.count("Feita por outra pessoa da sua unidade") == 1
+
+
+def test_pagina_inicial_sem_acesso_aos_admins_usa_texto_neutro(monkeypatch):
+    reservas = [{"id": 1, "user_id": "a1", "unit_number": "101", "reservation_date": "2099-12-12",
+                 "start_time": "18:00:00", "end_time": "22:00:00"}]
+
+    class Db:
+        def table(self, nome):
+            if nome == "profiles":
+                raise RuntimeError("RLS")
+            return Consulta(reservas)
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    resp = index.app.test_client().get("/")
+    assert resp.status_code == 200 and "Feita por outra pessoa da sua unidade" in resp.get_data(as_text=True)
+
+
+def test_admin_reservando_para_outra_unidade_avisa_a_unidade(monkeypatch):
+    class Db:
+        def table(self, nome):
+            return Consulta([])
+
+    admin = {"id": "a1", "is_admin": True, "unit_number": "407"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", admin)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: False)
+    cliente = index.app.test_client()
+    cliente.post("/reservar", data={"data": "2099-12-14", "inicio": "18:00", "fim": "22:00", "unidade": "203"})
+    with cliente.session_transaction() as s:
+        assert "para%20a%20Unidade%20203" in s["aviso_whatsapp"]
