@@ -83,6 +83,24 @@ def validar_reserva(data_str, inicio_str, fim_str, hoje_ref):
 
     return {"data": data_obj.isoformat(), "data_obj": data_obj, "inicio": inicio, "fim": fim}, None
 
+# --- UNIDADES ---
+UNIDADES = [f"{andar}0{apto}" for andar in range(1, 5) for apto in range(1, 9)]
+
+def unidade_permitida(valor, extras=()):
+    """True se o valor é uma das 32 unidades ou um valor legado aceito
+    (ex.: a unidade atual de um cadastro antigo)."""
+    if not valor:
+        return False
+    return valor in UNIDADES or valor in [e for e in extras if e]
+
+def mensagem_erro_cadastro(erro):
+    texto = str(erro).lower()
+    if 'already registered' in texto:
+        return "⚠️ Este e-mail já está cadastrado. Tente entrar ou fale com o suporte."
+    if 'password' in texto:
+        return "⚠️ A senha deve ter pelo menos 6 caracteres."
+    return "⚠️ Não foi possível criar a conta. Verifique os dados e tente novamente."
+
 # --- CLIENTE SUPABASE ISOLADO POR REQUEST ---
 # Não usamos mais um cliente global, pois o SDK do Supabase guarda a sessão
 # do último login dentro do cliente, causando vazamento de sessão entre
@@ -183,6 +201,11 @@ def signup():
             flash("⚠️ As senhas não coincidem. Tente novamente.")
             return redirect(url_for('signup'))
 
+        unidade = request.form.get('unidade')
+        if not unidade_permitida(unidade):
+            flash("⚠️ Selecione uma unidade válida.")
+            return redirect(url_for('signup'))
+
         try:
             db = get_supabase()
             auth_res = db.auth.sign_up({"email": email, "password": password})
@@ -192,14 +215,15 @@ def signup():
                     "email": email,
                     "full_name": f"{request.form.get('nome')} {request.form.get('sobrenome')}",
                     "whatsapp": request.form.get('whatsapp'),
-                    "unit_number": request.form.get('unidade'),
+                    "unit_number": unidade,
                     "is_admin": False
                 }).execute()
                 flash("✅ Conta criada! Faça o login.")
                 return redirect(url_for('login'))
         except Exception as e:
-            flash(f"Erro no cadastro: {str(e)}")
-    return render_template('signup.html')
+            app.logger.error(f"Erro em signup: {e}")
+            flash(mensagem_erro_cadastro(e))
+    return render_template('signup.html', unidades=UNIDADES)
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -385,17 +409,23 @@ def admin_editar_usuario(id):
         if str(id) == str(user['id']) and request.form.get('is_admin') != '1':
             flash("⚠️ Você não pode remover seu próprio acesso de administrador.")
             return redirect(url_for('admin_editar_usuario', id=id))
+        atual = db.table('profiles').select('unit_number').eq('id', id).maybe_single().execute()
+        unidade_atual = atual.data['unit_number'] if atual and atual.data else None
+        unidade = request.form.get('unidade')
+        if not unidade_permitida(unidade, extras=(unidade_atual,)):
+            flash("⚠️ Selecione uma unidade válida.")
+            return redirect(url_for('admin_editar_usuario', id=id))
         db.table('profiles').update({
             "full_name": request.form.get('nome'),
             "email": request.form.get('email'),
             "whatsapp": request.form.get('whatsapp'),
-            "unit_number": request.form.get('unidade'),
+            "unit_number": unidade,
             "is_admin": request.form.get('is_admin') == '1'
         }).eq('id', id).execute()
         flash("✅ Morador atualizado!")
         return redirect(url_for('admin_usuarios'))
     target = db.table('profiles').select('*').eq('id', id).maybe_single().execute()
-    return render_template('admin_edit_user.html', u=target.data, current_user=user)
+    return render_template('admin_edit_user.html', u=target.data, current_user=user, unidades=UNIDADES)
 
 @app.route('/admin/usuario/delete/<id>', methods=['POST'])
 def admin_delete_usuario(id):

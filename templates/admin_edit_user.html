@@ -22,7 +22,16 @@
             <!-- Unidade -->
             <div class="w-1/3">
                 <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Unidade</label>
-                <input type="text" name="unidade" value="{{ u.unit_number }}" class="w-full p-4 bg-slate-50 rounded-2xl border-none font-bold focus:ring-2 focus:ring-blue-500" required>
+                <select name="unidade" class="w-full p-4 bg-slate-50 rounded-2xl border-none font-bold focus:ring-2 focus:ring-blue-500" required>
+                    {% if not u.unit_number %}
+                    <option value="" disabled selected>Selecione a unidade</option>
+                    {% elif u.unit_number not in unidades %}
+                    <option value="{{ u.unit_number }}" selected>{{ u.unit_number }} (fora da lista)</option>
+                    {% endif %}
+                    {% for un in unidades %}
+                    <option value="{{ un }}" {% if un == u.unit_number %}selected{% endif %}>{{ un }}</option>
+                    {% endfor %}
+                </select>
             </div>
             <!-- WhatsApp -->
             <div class="w-2/3">

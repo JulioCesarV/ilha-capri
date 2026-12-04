@@ -55,3 +55,27 @@ def test_recusas(data, ini, fim, trecho):
 
 def test_limites_exatos_aceitos():
     assert index.validar_reserva("2026-12-05", "08:00", "22:00", HOJE)[1] is None
+
+
+def test_unidades():
+    assert len(index.UNIDADES) == 32
+    assert index.UNIDADES[0] == "101" and index.UNIDADES[-1] == "408"
+    assert "109" not in index.UNIDADES and "500" not in index.UNIDADES
+
+
+def test_unidade_permitida():
+    assert index.unidade_permitida("305")
+    assert not index.unidade_permitida("Apto 101")
+    assert not index.unidade_permitida("")
+    assert not index.unidade_permitida(None)
+    assert index.unidade_permitida("Apto 101", extras=("Apto 101",))
+
+
+def test_extras_vazios_nao_liberam_valor_vazio():
+    assert not index.unidade_permitida("", extras=(None, ""))
+
+
+def test_mensagens_de_cadastro():
+    assert "já está cadastrado" in index.mensagem_erro_cadastro(Exception("User already registered"))
+    assert "6 caracteres" in index.mensagem_erro_cadastro(Exception("Password should be at least 6 characters"))
+    assert "Não foi possível" in index.mensagem_erro_cadastro(Exception("boom"))
