@@ -1,83 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+<div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
 
-    <div class="flex items-center gap-2 mb-6">
-        <a href="/" class="p-2 bg-slate-50 rounded-xl text-slate-400">
-            ←
-        </a>
+    <div class="flex items-center gap-3 mb-6">
+        <a href="/" class="px-3 py-2 bg-slate-100 rounded-xl text-slate-700 font-bold text-base">← Voltar</a>
         <h2 class="text-2xl font-black text-blue-900">Editar Reserva</h2>
     </div>
 
-    <form method="POST" class="space-y-6">
-
-        {% set padrao = r.unit_number %}
-        {% if user and user.is_admin %}
-        <div>
-            <label class="text-xs font-bold text-slate-400 uppercase">Unidade</label>
-            <select name="unidade" class="w-full h-16 p-4 bg-slate-50 rounded-2xl font-bold text-lg">
-                {% if padrao and padrao not in unidades %}
-                <option value="{{ padrao }}" selected>{{ padrao }}</option>
-                {% endif %}
-                {% for un in unidades %}
-                <option value="{{ un }}" {% if un == padrao %}selected{% endif %}>{{ un }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        {% endif %}
-
-        <div>
-            <label class="text-xs font-bold text-slate-400 uppercase">Data</label>
-            <input type="date" name="data"
-                value="{{ r.reservation_date }}"
-                class="w-full h-16 p-4 bg-slate-50 rounded-2xl font-bold text-lg"
-                required>
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-
-            <div>
-                <label class="text-xs font-bold text-slate-400 uppercase">Início</label>
-                <input 
-                    type="text"
-                    name="inicio"
-                    value="{{ r.start_time[:5] }}"
-                    maxlength="5"
-                    inputmode="numeric"
-                    oninput="formatTime(this)"
-                    onblur="validateTime(this)"
-                    class="w-full h-16 p-4 bg-slate-50 rounded-2xl font-bold text-lg text-center tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                >
-            </div>
-
-            <div>
-                <label class="text-xs font-bold text-slate-400 uppercase">Fim</label>
-                <input 
-                    type="text"
-                    name="fim"
-                    value="{{ r.end_time[:5] }}"
-                    maxlength="5"
-                    inputmode="numeric"
-                    oninput="formatTime(this)"
-                    onblur="validateTime(this)"
-                    class="w-full h-16 p-4 bg-slate-50 rounded-2xl font-bold text-lg text-center tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                >
-            </div>
-
-        </div>
-
-        <button class="w-full bg-blue-600 text-white font-bold py-5 rounded-2xl shadow-xl text-lg">
-            Salvar Alterações
-        </button>
-
-        <a href="/" class="block text-center text-slate-400 text-xs mt-4">
-            Cancelar
-        </a>
-
-    </form>
+    {% with unidade_padrao = r.unit_number,
+            data_valor = r.reservation_date,
+            inicio_valor = r.start_time[:5],
+            fim_valor = r.end_time[:5],
+            data_min = hoje_iso if r.reservation_date >= hoje_iso else None,
+            botao = "Salvar Alterações" %}
+        {% include "_form_reserva.html" %}
+    {% endwith %}
 </div>
 
 {% endblock %}

@@ -377,7 +377,9 @@ def reservar():
             return redirect(url_for('reservar'))
         flash("✅ Reserva realizada!")
         return redirect(url_for('index'))
-    return render_template('reservar.html', user=user, unidades=UNIDADES)
+    return render_template('reservar.html', user=user, unidades=UNIDADES,
+                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
+                           hoje_iso=hoje().isoformat())
 
 @app.route('/editar/<id>', methods=['GET', 'POST'])
 def editar(id):
@@ -437,7 +439,9 @@ def editar(id):
             return redirect(url_for('editar', id=id))
         flash("✅ Atualizado com sucesso!")
         return redirect(url_for('index'))
-    return render_template('editar.html', r=res_data, user=user, unidades=UNIDADES)
+    return render_template('editar.html', r=res_data, user=user, unidades=UNIDADES,
+                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
+                           hoje_iso=hoje().isoformat())
 
 @app.route('/delete/<id>', methods=['POST'])
 def delete(id):

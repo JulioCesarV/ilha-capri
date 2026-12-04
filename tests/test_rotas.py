@@ -84,3 +84,12 @@ def test_excluir_reserva_com_banco_falhando_nao_quebra(monkeypatch):
     with cliente.session_transaction() as s:
         mensagens = [m for _, m in s.get("_flashes", [])]
     assert any("Não foi possível cancelar" in m for m in mensagens)
+
+
+def test_reservar_usa_hoje_de_brasilia(monkeypatch):
+    from datetime import date
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "hoje", lambda *a: date(2026, 12, 4))
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    html = index.app.test_client().get("/reservar").get_data(as_text=True)
+    assert 'min="2026-12-04"' in html
