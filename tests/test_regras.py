@@ -153,3 +153,50 @@ def test_usos_nao_contam_hoje_nem_futuro():
 def test_mensagem_sem_unidade():
     assert "sem unidade" in index.mensagem_unidade_invalida({"is_admin": False, "unit_number": None})
     assert "Selecione" in index.mensagem_unidade_invalida({"is_admin": True, "unit_number": "407"})
+
+
+U101 = {"id": "m1", "unit_number": "101", "is_admin": False}
+
+
+def test_separar_reservas():
+    rs = [{"id": 1, "unit_number": "101"}, {"id": 2, "unit_number": "305"}]
+    assert index.separar_reservas(rs, U101) == ([rs[0]], [rs[1]])
+    assert index.separar_reservas(rs, None) == ([], rs)
+    assert index.separar_reservas(rs, {**U101, "unit_number": None}) == ([], rs)
+
+
+def test_texto_e_link_whatsapp():
+    t = index.texto_aviso_whatsapp(date(2026, 12, 19), "18:00", "22:00", "101")
+    assert t == "Reservei a Área Gourmet: Sábado, 19/12, das 18:00 às 22:00 — Unidade 101."
+    link = index.link_whatsapp(t)
+    assert link.startswith("https://wa.me/?text=Reservei%20a%20%C3%81rea")
+    assert " " not in link and "—" not in link
+
+
+@pytest.mark.parametrize("valor,esperado", [
+    ("2026-11", (2026, 11)), (None, (2026, 12)), ("lixo", (2026, 12)),
+    ("2026-13", (2026, 12)), ("2026-00", (2026, 12)), ("", (2026, 12)),
+])
+def test_ler_mes(valor, esperado):
+    assert index.ler_mes(valor, date(2026, 12, 4)) == esperado
+
+
+def test_mes_vizinho_vira_o_ano():
+    assert index.mes_vizinho(2026, 12, 1) == "2027-01"
+    assert index.mes_vizinho(2027, 1, -1) == "2026-12"
+    assert index.mes_vizinho(2026, 6, 1) == "2026-07"
+
+
+def test_resumo_mes():
+    rs = [
+        {"reservation_date": "2026-12-19", "start_time": "18:00:00", "unit_number": "101"},
+        {"reservation_date": "2026-12-05", "start_time": "09:00:00", "unit_number": "305"},
+        {"reservation_date": "2026-12-05", "start_time": "08:00:00", "unit_number": "101"},
+        {"reservation_date": "2026-11-28", "start_time": "10:00:00", "unit_number": "202"},
+    ]
+    r = index.resumo_mes(rs, 2026, 12)
+    assert r["total"] == 3
+    assert r["por_unidade"] == [("101", 2), ("305", 1)]
+    assert [(x["reservation_date"], x["start_time"]) for x in r["lista"]] == [
+        ("2026-12-05", "08:00:00"), ("2026-12-05", "09:00:00"), ("2026-12-19", "18:00:00")]
+    assert index.resumo_mes([], 2026, 12) == {"total": 0, "por_unidade": [], "lista": []}

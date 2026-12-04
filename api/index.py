@@ -1,4 +1,5 @@
 import os
+from urllib.parse import quote
 from flask import Flask, render_template, request, redirect, url_for, flash, session, g
 from supabase import create_client, ClientOptions
 from supabase_auth.errors import AuthApiError, AuthInvalidJwtError, AuthSessionMissingError
@@ -50,6 +51,50 @@ def usos_anteriores(reservas, hoje_ref):
     datas = [datetime.strptime(r['reservation_date'], '%Y-%m-%d').date() for r in reservas]
     passadas = [d for d in datas if d < hoje_ref]
     return len(passadas), (max(passadas) if passadas else None)
+
+# --- MINHAS RESERVAS, AVISO NO WHATSAPP E RESUMO DO MÊS ---
+MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+
+def separar_reservas(reservas, user):
+    """(da unidade do usuário, das outras unidades). Sem login/unidade: tudo em 'outras'."""
+    unidade = user.get('unit_number') if user else None
+    if not unidade:
+        return [], list(reservas)
+    minhas = [r for r in reservas if r.get('unit_number') == unidade]
+    outras = [r for r in reservas if r.get('unit_number') != unidade]
+    return minhas, outras
+
+def texto_aviso_whatsapp(data, inicio, fim, unidade):
+    return f"Reservei a Área Gourmet: {data_por_extenso(data)}, das {inicio} às {fim} — Unidade {unidade}."
+
+def link_whatsapp(texto):
+    """Sem número: o WhatsApp abre a lista de contatos e a pessoa escolhe para quem mandar."""
+    return "https://wa.me/?text=" + quote(texto)
+
+def ler_mes(valor, padrao):
+    """"AAAA-MM" -> (ano, mes). Valor ausente ou inválido -> mês de `padrao`."""
+    try:
+        ano, mes = (int(x) for x in (valor or '').split('-'))
+        if 1 <= mes <= 12 and 2000 <= ano <= 2100:
+            return ano, mes
+    except ValueError:
+        pass
+    return padrao.year, padrao.month
+
+def mes_vizinho(ano, mes, passo):
+    indice = ano * 12 + (mes - 1) + passo
+    return f"{indice // 12:04d}-{indice % 12 + 1:02d}"
+
+def resumo_mes(reservas, ano, mes):
+    prefixo = f"{ano:04d}-{mes:02d}-"
+    do_mes = sorted((r for r in reservas if r['reservation_date'].startswith(prefixo)),
+                    key=lambda r: (r['reservation_date'], r['start_time']))
+    contagem = {}
+    for r in do_mes:
+        contagem[r['unit_number']] = contagem.get(r['unit_number'], 0) + 1
+    por_unidade = sorted(contagem.items(), key=lambda par: (-par[1], par[0]))
+    return {"total": len(do_mes), "por_unidade": por_unidade, "lista": do_mes}
 
 # --- HORA E VALIDAÇÃO DE RESERVA ---
 def normalizar_hora(texto):
