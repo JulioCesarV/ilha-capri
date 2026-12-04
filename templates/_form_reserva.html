@@ -1,8 +1,8 @@
 {# Formulário compartilhado por reservar.html e editar.html.
    Espera: user, unidades, horarios_inicio, horarios_fim, botao,
    e opcionalmente: data_valor, inicio_valor, fim_valor, unidade_padrao, data_min. #}
-{% set seta %}<svg class="w-5 h-5 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9l-7 7-7-7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>{% endset %}
-{% set campo = "appearance-none block w-full min-w-0 h-14 pl-4 pr-10 bg-slate-50 border-2 border-slate-200 rounded-2xl text-lg font-bold text-slate-900 focus:outline-none focus:border-blue-500" %}
+{% set seta %}<svg class="w-5 h-5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9l-7 7-7-7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>{% endset %}
+{% set campo = "appearance-none block w-full min-w-0 h-14 pl-3 pr-9 bg-slate-50 border-2 border-slate-200 rounded-2xl text-lg font-bold text-slate-900 focus:outline-none focus:border-blue-500" %}
 
 <form method="POST" class="space-y-6">
 
@@ -42,7 +42,7 @@
             <label for="inicio" class="block mb-1 text-base font-semibold text-slate-700">Começa às</label>
             <div class="relative min-w-0">
                 <select id="inicio" name="inicio" class="{{ campo }}" required>
-                    <option value="" disabled{% if not inicio_valor %} selected{% endif %}>Escolha</option>
+                    <option value="" disabled{% if not inicio_valor %} selected{% endif %}>Hora</option>
                     {% if inicio_valor and inicio_valor not in horarios_inicio %}
                     <option value="{{ inicio_valor }}" selected>{{ inicio_valor }}</option>
                     {% endif %}
@@ -57,7 +57,7 @@
             <label for="fim" class="block mb-1 text-base font-semibold text-slate-700">Termina às</label>
             <div class="relative min-w-0">
                 <select id="fim" name="fim" class="{{ campo }}" required>
-                    <option value="" disabled{% if not fim_valor %} selected{% endif %}>Escolha</option>
+                    <option value="" disabled{% if not fim_valor %} selected{% endif %}>Hora</option>
                     {% if fim_valor and fim_valor not in horarios_fim %}
                     <option value="{{ fim_valor }}" selected>{{ fim_valor }}</option>
                     {% endif %}

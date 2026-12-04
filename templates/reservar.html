@@ -3,10 +3,8 @@
 
 <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
 
-    <div class="flex items-center gap-3 mb-6">
-        <a href="/" class="px-3 py-2 bg-slate-100 rounded-xl text-slate-700 font-bold text-base">← Voltar</a>
-        <h2 class="text-2xl font-black text-blue-900">Nova Reserva</h2>
-    </div>
+    <a href="/" class="inline-block mb-3 px-3 py-2 bg-slate-100 rounded-xl text-slate-700 font-bold text-base whitespace-nowrap">← Voltar</a>
+    <h2 class="text-2xl font-black text-blue-900 mb-6">Nova Reserva</h2>
 
     {% with unidade_padrao = user.unit_number if user else None, data_min = hoje_iso, botao = "Confirmar Reserva" %}
         {% include "_form_reserva.html" %}
