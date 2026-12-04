@@ -69,6 +69,8 @@ que não consegue usar o sistema sozinho.
   consegue reservar o sábado 13/12. Isso já sai naturalmente do código
   atual (a verificação busca reservas por `unit_number`, sem olhar quem
   criou), e precisa ser preservado e coberto por teste.
+  Reserva **excluída** deixa de contar (a exclusão apaga a linha do banco),
+  liberando a unidade para outro sábado. Comportamento atual, a manter.
 - **Admin também pode trocar a unidade ao editar uma reserva** (para corrigir engano).
 - **Cadastros antigos com unidade fora da lista**: na edição pelo admin, o
   valor atual aparece como opção extra "(fora da lista)" para que salvar
