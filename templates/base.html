@@ -59,17 +59,25 @@
     </main>
 
     <script>
-        // Domingo é bloqueado (limpeza): avisa na hora, em vez de só depois de enviar
-        function avisarDomingo(input) {
-            const aviso = document.getElementById('aviso-data');
-            if (!aviso) return;
-            // meio-dia evita que o fuso horário mude o dia
-            const domingo = input.value && new Date(input.value + 'T12:00:00').getDay() === 0;
-            if (domingo) {
+        // Confere a data na hora, em vez de só depois de enviar:
+        // - data passada (iPhones antigos ignoram o "min" do calendário)
+        // - domingo (área fechada para limpeza)
+        function conferirData(input) {
+            const avisoDomingo = document.getElementById('aviso-data');
+            const avisoPassada = document.getElementById('aviso-data-passada');
+            if (avisoDomingo) avisoDomingo.classList.add('hidden');
+            if (avisoPassada) avisoPassada.classList.add('hidden');
+            if (!input.value) return;
+            // datas "AAAA-MM-DD" comparam corretamente como texto
+            if (input.min && input.value < input.min) {
                 input.value = '';
-                aviso.classList.remove('hidden');
-            } else {
-                aviso.classList.add('hidden');
+                if (avisoPassada) avisoPassada.classList.remove('hidden');
+                return;
+            }
+            // meio-dia evita que o fuso horário mude o dia
+            if (new Date(input.value + 'T12:00:00').getDay() === 0) {
+                input.value = '';
+                if (avisoDomingo) avisoDomingo.classList.remove('hidden');
             }
         }
     </script>

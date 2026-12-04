@@ -123,3 +123,21 @@ def test_reserva_com_erro_nao_apaga_o_que_foi_escolhido(monkeypatch):
     html = resp.get_data(as_text=True)
     assert resp.status_code == 200 and "já está ocupado" in html
     assert 'value="2099-12-14"' in html and '<option value="18:00" selected>' in html
+
+
+def test_edicao_com_erro_nao_apaga_o_que_foi_escolhido(monkeypatch):
+    reserva = {"id": 5, "user_id": "m1", "unit_number": "101", "reservation_date": "2099-12-12",
+               "start_time": "18:00:00", "end_time": "22:00:00"}
+
+    class Db:
+        def table(self, nome):
+            return Consulta(reserva)
+
+    morador = {"id": "m1", "is_admin": False, "unit_number": "101"}
+    monkeypatch.setattr(index, "get_supabase", lambda: Db())
+    monkeypatch.setitem(index.app.before_request_funcs, None, [lambda: setattr(index.g, "user", morador)])
+    monkeypatch.setattr(index, "verificar_conflito", lambda *a, **k: True)
+    resp = index.app.test_client().post("/editar/5", data={"data": "2099-12-14", "inicio": "10:00", "fim": "12:00"})
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "Conflito de horário" in html
+    assert 'value="2099-12-14"' in html and '<option value="10:00" selected>' in html

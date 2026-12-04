@@ -57,7 +57,7 @@ def test_mensagens_de_sucesso_verde_e_erro_vermelho():
 
 def test_base_sem_js_de_digitar_hora_e_com_aviso_de_domingo():
     html = renderizar("login.html")
-    assert "formatTime" not in html and "avisarDomingo" in html
+    assert "formatTime" not in html and "conferirData" in html
 
 
 def test_nova_reserva_tem_horarios_por_lista():
@@ -65,7 +65,7 @@ def test_nova_reserva_tem_horarios_por_lista():
     assert '<select id="inicio" name="inicio"' in html and '<select id="fim" name="fim"' in html
     assert '<option value="21:30">' in html and '<option value="22:00">' in html
     assert 'type="text"' not in html and 'min="2026-12-04"' in html
-    assert 'onchange="avisarDomingo(this)"' in html and 'id="aviso-data"' in html
+    assert 'onchange="conferirData(this)"' in html and 'id="aviso-data"' in html and 'id="aviso-data-passada"' in html
 
 
 def test_edicao_preserva_horario_fora_da_grade():
@@ -117,7 +117,9 @@ def _todas_as_telas():
 def test_lista_tem_botoes_com_texto():
     html = _todas_as_telas()["index.html"]
     assert ">Editar<" in html and ">Cancelar<" in html
-    assert "Cancelar a reserva de Sábado, 12/12?" in html
+    import html as html_lib, json
+    trecho = re.search(r'confirm\((.*?)\)"', html).group(1)
+    assert json.loads(html_lib.unescape(trecho)) == "Cancelar a reserva de Sábado, 12/12?"
 
 
 def test_nenhum_campo_com_fonte_pequena():
@@ -152,3 +154,24 @@ def test_nova_reserva_volta_com_escolhas():
     assert 'value="2026-12-12"' in html
     assert '<option value="18:00" selected>' in html and '<option value="22:00" selected>' in html
     assert '<option value="101" selected>' in html
+
+
+def test_horario_antigo_aparece_na_ordem():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:15:00", "end_time": "21:45:00", "unit_number": "101"}
+    html = renderizar("editar.html", r=r, user={"is_admin": False, "unit_number": "101"}, **CTX)
+    inicio = html[html.index('name="inicio"'):html.index('name="fim"')]
+    assert inicio.index('value="18:00"') < inicio.index('value="18:15"') < inicio.index('value="18:30"')
+
+
+def test_edicao_volta_com_escolhas():
+    r = {"reservation_date": "2026-12-12", "start_time": "18:00:00", "end_time": "22:00:00", "unit_number": "101"}
+    html = renderizar("editar.html", r=r, user={"is_admin": False, "unit_number": "101"},
+                      form={"data": "2026-12-19", "inicio": "10:00", "fim": "12:00"}, **CTX)
+    assert 'value="2026-12-19"' in html
+    assert '<option value="10:00" selected>' in html and '<option value="12:00" selected>' in html
+
+
+def test_confirmacao_de_cancelar_resiste_a_apostrofo():
+    reserva = {**RESERVA_DO_USUARIO, "display_date": "D'Ávila"}
+    html = renderizar("index.html", reservations=[reserva], user={"id": "m1", "is_admin": False, "unit_number": "101"})
+    assert "D'Ávila" not in html and "\\u0027" in html

@@ -29,11 +29,14 @@
         <label for="data" class="block mb-1 text-base font-semibold text-slate-700">Dia <span class="font-normal text-slate-600">(toque para escolher)</span></label>
         <input type="date" id="data" name="data" value="{{ data_valor or '' }}"
             {% if data_min %}min="{{ data_min }}"{% endif %}
-            onchange="avisarDomingo(this)"
+            onchange="conferirData(this)"
             class="block w-full min-w-0 h-14 px-4 bg-slate-50 border-2 border-slate-200 rounded-2xl text-lg font-bold text-slate-900 focus:outline-none focus:border-blue-500"
             required>
         <p id="aviso-data" class="hidden mt-2 text-base font-bold text-red-700">
             Domingo não pode: a área fica fechada para limpeza. Escolha outro dia.
+        </p>
+        <p id="aviso-data-passada" class="hidden mt-2 text-base font-bold text-red-700">
+            Essa data já passou. Escolha outro dia.
         </p>
     </div>
 
@@ -43,10 +46,9 @@
             <div class="relative min-w-0">
                 <select id="inicio" name="inicio" class="{{ campo }}" required>
                     <option value="" disabled{% if not inicio_valor %} selected{% endif %}>Hora</option>
-                    {% if inicio_valor and inicio_valor not in horarios_inicio %}
-                    <option value="{{ inicio_valor }}" selected>{{ inicio_valor }}</option>
-                    {% endif %}
-                    {% for h in horarios_inicio %}
+                    {# horário antigo fora da grade (ex.: 18:15) entra na ordem certa #}
+                    {% set opcoes_inicio = (horarios_inicio + [inicio_valor])|sort if inicio_valor and inicio_valor not in horarios_inicio else horarios_inicio %}
+                    {% for h in opcoes_inicio %}
                     <option value="{{ h }}"{% if h == inicio_valor %} selected{% endif %}>{{ h }}</option>
                     {% endfor %}
                 </select>
@@ -58,10 +60,8 @@
             <div class="relative min-w-0">
                 <select id="fim" name="fim" class="{{ campo }}" required>
                     <option value="" disabled{% if not fim_valor %} selected{% endif %}>Hora</option>
-                    {% if fim_valor and fim_valor not in horarios_fim %}
-                    <option value="{{ fim_valor }}" selected>{{ fim_valor }}</option>
-                    {% endif %}
-                    {% for h in horarios_fim %}
+                    {% set opcoes_fim = (horarios_fim + [fim_valor])|sort if fim_valor and fim_valor not in horarios_fim else horarios_fim %}
+                    {% for h in opcoes_fim %}
                     <option value="{{ h }}"{% if h == fim_valor %} selected{% endif %}>{{ h }}</option>
                     {% endfor %}
                 </select>

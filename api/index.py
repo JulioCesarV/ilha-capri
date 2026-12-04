@@ -388,6 +388,12 @@ def reservar():
         return redirect(url_for('index'))
     return tela_reserva(user)
 
+def tela_edicao(user, reserva, form=None):
+    """Tela de edição. Em caso de erro, `form` traz o que a pessoa tinha escolhido."""
+    return render_template('editar.html', r=reserva, user=user, unidades=UNIDADES, form=form,
+                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
+                           hoje_iso=hoje().isoformat())
+
 @app.route('/editar/<id>', methods=['GET', 'POST'])
 def editar(id):
     user = g.user
@@ -416,24 +422,24 @@ def editar(id):
                                       request.form.get('fim'), hoje())
         if erro:
             flash(erro)
-            return redirect(url_for('editar', id=id))
+            return tela_edicao(user, res_data, form=request.form)
         data, inicio_str, fim_str = dados['data'], dados['inicio'], dados['fim']
 
         unidade = unidade_da_reserva(user, request.form.get('unidade'), unidade_atual=res_data['unit_number'])
         if not unidade:
             flash(mensagem_unidade_invalida(user))
-            return redirect(url_for('editar', id=id))
+            return tela_edicao(user, res_data, form=request.form)
 
         # REGRA DE 15 DIAS ENTRE SÁBADOS NA EDIÇÃO (Admins estão isentos)
         if not user['is_admin'] and dados['data_obj'].weekday() == 5:  # 5 = sábado
             passou_regra, data_conflito = validar_sabado_15_dias(user['unit_number'], data, id)
             if not passou_regra:
                 flash(f"⚠️ Regimento: Sua unidade já tem reserva no sábado {data_conflito}. O intervalo mínimo entre sábados é de 15 dias.")
-                return redirect(url_for('editar', id=id))
+                return tela_edicao(user, res_data, form=request.form)
 
         if verificar_conflito(data, inicio_str, fim_str, id):
             flash("⚠️ Erro: Conflito de horário.")
-            return redirect(url_for('editar', id=id))
+            return tela_edicao(user, res_data, form=request.form)
 
         alteracoes = {"reservation_date": data, "start_time": inicio_str, "end_time": fim_str}
         if user['is_admin']:
@@ -443,12 +449,10 @@ def editar(id):
         except Exception as e:
             app.logger.error(f"Erro ao atualizar reserva: {e}")
             flash("⚠️ Não foi possível salvar a reserva. Tente novamente ou fale com o síndico.")
-            return redirect(url_for('editar', id=id))
+            return tela_edicao(user, res_data, form=request.form)
         flash("✅ Atualizado com sucesso!")
         return redirect(url_for('index'))
-    return render_template('editar.html', r=res_data, user=user, unidades=UNIDADES,
-                           horarios_inicio=HORARIOS_INICIO, horarios_fim=HORARIOS_FIM,
-                           hoje_iso=hoje().isoformat())
+    return tela_edicao(user, res_data)
 
 @app.route('/delete/<id>', methods=['POST'])
 def delete(id):

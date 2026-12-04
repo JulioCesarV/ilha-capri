@@ -6,10 +6,12 @@
     <a href="/" class="inline-block mb-3 px-3 py-2 bg-slate-100 rounded-xl text-slate-700 font-bold text-base whitespace-nowrap">← Voltar</a>
     <h2 class="text-2xl font-black text-blue-900 mb-6">Editar Reserva</h2>
 
-    {% with unidade_padrao = r.unit_number,
-            data_valor = r.reservation_date,
-            inicio_valor = r.start_time[:5],
-            fim_valor = r.end_time[:5],
+    {# Em caso de erro, a rota devolve o que a pessoa tinha escolhido em `form` #}
+    {% set f = form or {} %}
+    {% with unidade_padrao = f.get('unidade') or r.unit_number,
+            data_valor = f.get('data') or r.reservation_date,
+            inicio_valor = f.get('inicio') or r.start_time[:5],
+            fim_valor = f.get('fim') or r.end_time[:5],
             data_min = hoje_iso if r.reservation_date >= hoje_iso else None,
             botao = "Salvar Alterações" %}
         {% include "_form_reserva.html" %}
