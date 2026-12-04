@@ -464,7 +464,13 @@ def toggle_block(id):
     user = g.user
     if not user or not user['is_admin']: return redirect(url_for('index'))
     db = get_supabase()
-    target = db.table('profiles').select('is_blocked').eq('id', id).single().execute()
+    try:
+        target = db.table('profiles').select('is_blocked').eq('id', id).maybe_single().execute()
+    except Exception:
+        target = None
+    if not target or not target.data:
+        flash("⚠️ Morador não encontrado.")
+        return redirect(url_for('admin_usuarios'))
     novo_status = not target.data['is_blocked']
     db.table('profiles').update({"is_blocked": novo_status}).eq('id', id).execute()
     return redirect(url_for('admin_usuarios'))
@@ -494,17 +500,14 @@ def admin_editar_usuario(id):
         }).eq('id', id).execute()
         flash("✅ Morador atualizado!")
         return redirect(url_for('admin_usuarios'))
-    target = db.table('profiles').select('*').eq('id', id).maybe_single().execute()
+    try:
+        target = db.table('profiles').select('*').eq('id', id).maybe_single().execute()
+    except Exception:
+        target = None
+    if not target or not target.data:
+        flash("⚠️ Morador não encontrado.")
+        return redirect(url_for('admin_usuarios'))
     return render_template('admin_edit_user.html', u=target.data, current_user=user, unidades=UNIDADES)
-
-@app.route('/admin/usuario/delete/<id>', methods=['POST'])
-def admin_delete_usuario(id):
-    user = g.user
-    if user and user['is_admin']:
-        db = get_supabase()
-        db.table('profiles').delete().eq('id', id).execute()
-        flash("✅ Morador removido.")
-    return redirect(url_for('admin_usuarios'))
 
 @app.route('/logout')
 def logout():
