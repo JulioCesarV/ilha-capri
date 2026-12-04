@@ -40,7 +40,9 @@ ilha-capri/
 ├── api/
 │   └── index.py        # Backend Flask (rotas + lógica)
 ├── templates/          # Templates HTML (Jinja2)
+│   ├── _cartao_reserva.html # cartão de reserva (página inicial)
 │   ├── _form_reserva.html  # formulário compartilhado (nova reserva / editar)
+│   ├── resumo.html         # resumo do mês (admin)
 │   ├── admin_edit_user.html
 │   ├── base.html
 │   ├── editar.html
@@ -119,6 +121,9 @@ ilha-capri/
 | Múltiplas contas por unidade | ⚠️ Permitido por ora; futuro avaliar 1 conta por unidade |
 | Admin reserva para qualquer unidade | ✅ Em nome do admin; conta na regra dos 15 dias da unidade |
 | Unidade em lista fixa (32 unidades) | ✅ Implementado |
+| "Minhas reservas" | ✅ Por unidade (inclui as feitas pelo síndico, sem botões para o morador) |
+| Aviso no WhatsApp | ✅ Link `wa.me/?text=` sem número: a pessoa escolhe o contato; botão aparece uma vez após reservar |
+| Resumo do mês | ✅ `/admin/resumo?mes=AAAA-MM` (só admin), sem exportação |
 | Taxa/caução | ❌ Não há |
 | Deletar morador | ✅ Manual (Auth + profiles). Rota do painel admin removida |
 | Alterar e-mail do morador | ⚠️ Manual (direto no Auth). Sincronização automática será avaliada no futuro |
@@ -173,6 +178,7 @@ SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 10;
 | #3 | Regra dos 15 dias por unidade + rotas admin POST + proteção admin auto-rebaixar + WhatsApp vazio + logging |
 | #4 | Regra dos 15 dias só entre sábados + edição/deleção apenas pelo dono/admin + robustez com IDs inválidos |
 | #5 | Atualização do rodapé (footer) com contato de suporte para problemas de acesso e ajustes de legibilidade |
+| (a definir) | "Minhas reservas" no topo, botão "Avisar no WhatsApp" após reservar e "Resumo do mês" para o admin |
 | #8 | Interface mais legível (texto maior, botões com texto, horário por lista, datas com dia da semana, mensagens coloridas) + pendências pequenas |
 | #7 | Fuso de Brasília, hora digitada, renovação de login, unidade por lista, admin reserva para qualquer unidade, testes automatizados |
 
@@ -343,32 +349,28 @@ mantenedor do projeto: [@JulioCesarV](https://github.com/JulioCesarV).
 
 ### Curto prazo (quando houver tempo)
 
-1. **Funcionalidades combinadas para avaliar** — "Minhas reservas" em
-   destaque, botão "Avisar no WhatsApp" após reservar, resumo do mês
-   para o síndico
-2. **Impedir contas duplicadas por unidade** — decidir com o síndico se
+1. **Impedir contas duplicadas por unidade** — decidir com o síndico se
    passa a ser 1 conta por unidade (bloqueio no signup + aviso aos moradores)
-3. **Unificar e-mail entre `profiles` e `auth.users`** — decidir se o
+2. **Unificar e-mail entre `profiles` e `auth.users`** — decidir se o
    e-mail é editável pelo admin e sincronizar os dois lados
-4. **Observar moradores idosos usando o sistema** — 10 minutos vendo onde
+3. **Observar moradores idosos usando o sistema** — 10 minutos vendo onde
    hesitam valem mais que palpites para a próxima rodada de interface
 
 ### Médio prazo
 
-6. **Notificações por e-mail** — avisar moradores sobre confirmação,
+4. **Notificações por e-mail** — avisar moradores sobre confirmação,
    cancelamento e lembretes de reserva
-7. **Ampliar testes automatizados** — fluxos com banco (login, reserva, delete)
-8. **Painel de admin com relatórios** — reservas do mês, unidades mais
-   ativas, inadimplentes
-9. **Token CSRF (Flask-WTF)** — reforço opcional; `SameSite=Lax` já cobre o caso comum
+5. **Ampliar testes automatizados** — fluxos com banco (login, reserva, delete)
+6. **Ampliar o resumo do mês** — exportar planilha, incluir inadimplentes
+7. **Token CSRF (Flask-WTF)** — reforço opcional; `SameSite=Lax` já cobre o caso comum
 
 ### Longo prazo
 
-10. **PWA (Progressive Web App)** — permitir instalação no celular
-11. **Notificações push** — lembretes automáticos
-12. **Histórico de auditoria** — registrar quem alterou o quê
-13. **Logs estruturados** — enviar para serviço externo (Sentry, etc)
-14. **Multi-área** — suportar outras áreas (salão de festas, churrasqueira)
+8. **PWA (Progressive Web App)** — permitir instalação no celular
+9. **Notificações push** — lembretes automáticos
+10. **Histórico de auditoria** — registrar quem alterou o quê
+11. **Logs estruturados** — enviar para serviço externo (Sentry, etc)
+12. **Multi-área** — suportar outras áreas (salão de festas, churrasqueira)
 
 ---
 
